@@ -1,0 +1,45 @@
+{
+  "name": "re-svg",
+  "version": "0.1.0",
+  "description": "A CLI tool and library for generating icon fonts from SVG files.",
+  "license": "MIT",
+  "author": "Garik Harutyunyan",
+  "homepage": "https://github.com/GarikHarutyunyan/re-svg",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GarikHarutyunyan/re-svg.git"
+  },
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "bin": {
+    "icon-gen": "lib/cli.js"
+  },
+  "files": [
+    "lib",
+    "types",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "prepare": "npm run build",
+    "prepublishOnly": "npm run build && npm run test:pack",
+    "test:pack": "npm pack --dry-run"
+  },
+  "keywords": [
+    "svg",
+    "icon",
+    "font",
+    "icon-font",
+    "cli",
+    "fantasticon"
+  ],
+  "dependencies": {
+    "fantasticon": "^2.0.0",
+    "commander": "^11.1.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.3",
+    "@types/node": "^20.10.6"
+  }
+}
