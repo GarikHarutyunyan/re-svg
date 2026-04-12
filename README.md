@@ -1,135 +1,125 @@
-# re-svg
+# re-svg-pack
 
-A modern CLI tool and library for generating icon fonts from SVG files. 
+`re-svg-pack` is a CLI tool and library for generating icon fonts from SVG files.
+
+It provides a small command-line interface and a TypeScript-friendly API so you can generate icon font assets from a folder of SVG icons.
 
 ## Features
 
-- **CLI command**: `icon-gen` - Generate icon fonts from SVG folders directly from terminal
-- **Library API**: Programmatic access to icon font generation
-- **Multiple formats**: Generates WOFF2, WOFF, TTF, and EOT fonts
-- **CSS output**: Automatic CSS stylesheet generation for easy font usage
-- **TypeScript**: Full TypeScript support with type definitions
+- CLI command: `icon-gen`
+- Library API: `generateIconFont(...)`
+- Generates `woff2`, `woff`, `ttf`, and `eot`
+- Generates companion assets such as CSS, JSON, and HTML by default
+- Includes TypeScript declarations
 
 ## Installation
 
-### Global CLI
+This package is usually used as project tooling, so installing it as a development dependency is the recommended setup.
 
 ```bash
-npm install -g re-svg
+npm install -D re-svg-pack
 ```
 
-Then use the CLI:
+Then run it from your project:
 
 ```bash
-icon-gen --input ./icons --output ./fonts
+npx icon-gen --input ./icons --output ./dist
 ```
 
-### As a Library
+If you want to use the API in scripts or build tooling, import it in your code:
 
-```bash
-npm install re-svg
-```
-
-Then use programmatically:
-
-```typescript
-import { generateIconFont } from 're-svg';
-
-await generateIconFont({
-  inputDir: './icons',
-  outputDir: './fonts',
-  fontName: 'my-icons'
-});
+```ts
+import { generateIconFont } from 're-svg-pack';
 ```
 
 ## CLI Usage
 
 ```bash
-icon-gen --input <path> --output <path> [options]
+npx icon-gen --input <path> --output <path> [options]
 ```
 
-### Required Arguments
+### Required options
 
-- `--input, -i <path>` — Directory containing SVG files to convert
-- `--output, -o <path>` — Directory where generated fonts will be saved
+- `-i, --input <path>`: Input directory containing SVG files
+- `-o, --output <path>`: Output directory for generated assets
 
-### Optional Arguments
+### Optional options
 
-- `--name, -n <name>` — Font family name (default: `re-svg-icons`)
-- `--formats, -f <formats>` — Comma-separated list of font formats (default: `woff2,woff,ttf`)
-  - Available: `woff2`, `woff`, `ttf`, `eot`
+- `-n, --name <name>`: Font family name. Default: `re-svg-icons`
+- `-f, --formats <formats>`: Comma-separated font formats. Default: `woff2,woff,ttf,eot`
+- `--fonts-url <url>`: Base URL/path used inside generated CSS. Default: empty string
 
 ### Examples
 
 ```bash
-# Basic usage with defaults
-icon-gen --input ./my-icons --output ./dist
+# Generate fonts with default settings
+npx icon-gen --input ./icons --output ./dist
 
-# Custom font name and specific formats
-icon-gen -i ./icons -o ./fonts -n "custom-icons" -f "woff2,ttf"
+# Custom font family name
+npx icon-gen --input ./icons --output ./dist --name app-icons
 
-# Help
-icon-gen --help
+# Only generate selected formats
+npx icon-gen --input ./icons --output ./dist --formats woff2,ttf
+
+# Use a custom URL prefix for generated CSS
+npx icon-gen --input ./icons --output ./dist --fonts-url /assets/fonts
+
+# Show help
+npx icon-gen --help
 ```
 
-## Library API
+## Library Usage
 
-### `generateIconFont(config)`
+```ts
+import { generateIconFont } from 're-svg-pack';
 
-Generate icon fonts programmatically.
-
-```typescript
-import { generateIconFont } from 're-svg';
-
-interface IconFontConfig {
-  inputDir: string;           // Required: Input SVG directory
-  outputDir: string;          // Required: Output directory
-  fontName?: string;          // Optional: Font family name (default: 're-svg-icons')
-  formats?: string[];         // Optional: Font formats array (default: ['woff2', 'woff', 'ttf'])
-  fontsUrl?: string;          // Optional: CSS font URL path
-}
-
-const config: IconFontConfig = {
+await generateIconFont({
   inputDir: './icons',
   outputDir: './dist',
-  fontName: 'my-icons',
-  formats: ['woff2', 'ttf']
-};
-
-await generateIconFont(config);
+  name: 'app-icons',
+  fontTypes: ['woff2', 'woff'],
+  assetTypes: ['css', 'json', 'html'],
+  fontsUrl: '/assets/fonts'
+});
 ```
 
-## System Requirements
+### API
 
-### fontforge
+```ts
+interface IconFontConfig {
+  inputDir: string;
+  outputDir: string;
+  name?: string;
+  fontTypes?: string[];
+  assetTypes?: string[];
+  fontsUrl?: string;
+}
+```
 
-`re-svg` requires `fontforge` to be installed on your system:
+### Defaults
 
-- **macOS**: `brew install fonttools`
-- **Ubuntu/Debian**: `sudo apt-get install fontforge`
-- **Windows**: Included with Node.js build tools. If missing, install via [FontForge releases](https://fontforge.org/en-US/downloads/)
+- `name`: `re-svg-icons`
+- `fontTypes`: `['woff2', 'woff', 'ttf', 'eot']`
+- `assetTypes`: `['css', 'json', 'html']`
+- `fontsUrl`: `'./'` in the library API
 
-## v0.1.0 Scope
+## Output
 
-This is the minimal viable product (MVP) version of re-svg. It focuses on:
+By default, the package generates:
 
-- ✅ Simple CLI interface for font generation
-- ✅ Basic library wrapper around Fantasticon
-- ✅ Standard font formats (WOFF2, WOFF, TTF, EOT)
-- ✅ CSS stylesheet generation
+- Font files in the selected formats
+- A CSS file
+- A JSON metadata file
+- An HTML preview file
 
-Future versions will include:
+The exact output depends on the selected `fontTypes` and `assetTypes`.
 
-- Custom templates
-- Icon aliasing
-- SCSS/LESS stylesheet support
-- Multiple font variants
-- Icon metadata export
+## Notes
+
+- The published package name is `re-svg-pack`
+- The CLI command is `icon-gen`
+- The library currently exports a font-generation API, not React components
 
 ## License
 
 MIT
-
-## Contributing
-
-Contributions are welcome! Please open an issue or submit a pull request.

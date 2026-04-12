@@ -1,5 +1,5 @@
 {
-  "name": "re-svg",
+  "name": "re-svg-pack",
   "version": "0.1.0",
   "description": "A CLI tool and library for generating icon fonts from SVG files.",
   "license": "MIT",
@@ -46,5 +46,8 @@
     "fantasticon": {
       "glob": "7.2.0"
     }
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
