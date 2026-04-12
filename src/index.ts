@@ -1,6 +1,5 @@
-import { generateFonts, FontAssetType, OtherAssetType } from 'fantasticon';
+import { FontAssetType, generateFonts, OtherAssetType } from 'fantasticon';
 import { promises as fs } from 'fs';
-import path from 'path';
 
 export interface IconFontConfig {
   inputDir: string;
@@ -21,9 +20,9 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
     inputDir,
     outputDir,
     name = 're-svg-icons',
-    fontTypes = [FontAssetType.WOFF2, FontAssetType.WOFF, FontAssetType.TTF],
+    fontTypes = [FontAssetType.WOFF2, FontAssetType.WOFF, FontAssetType.TTF, FontAssetType.EOT],
     assetTypes = [OtherAssetType.CSS, OtherAssetType.JSON, OtherAssetType.HTML],
-    fontsUrl = '/fonts'
+    fontsUrl = './'
   } = config;
 
   // Validate input directory exists
