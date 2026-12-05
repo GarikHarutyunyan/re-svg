@@ -1,6 +1,6 @@
 {
   "name": "re-svg-pack",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A CLI tool and library for generating icon fonts from SVG files.",
   "license": "MIT",
   "author": "Garik Harutyunyan",
@@ -35,17 +35,15 @@
     "fantasticon"
   ],
   "dependencies": {
-    "fantasticon": "^2.0.0",
+    "@denysvuika/fantasticon": "1.1.5",
     "commander": "^11.1.0"
   },
   "devDependencies": {
     "typescript": "^5.3.3",
     "@types/node": "^20.10.6"
   },
-  "overrides": {
-    "fantasticon": {
-      "glob": "7.2.0"
-    }
+  "engines": {
+    "node": ">=22"
   },
   "publishConfig": {
     "access": "public"
