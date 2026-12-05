@@ -1,5 +1,6 @@
-import { FontAssetType, generateFonts, OtherAssetType } from 'fantasticon';
+import type { FontAssetType, OtherAssetType } from '@denysvuika/fantasticon';
 import { promises as fs } from 'fs';
+import { toNamespacedPath } from 'path';
 
 export interface IconFontConfig {
   inputDir: string;
@@ -20,8 +21,8 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
     inputDir,
     outputDir,
     name = 're-svg-icons',
-    fontTypes = [FontAssetType.WOFF2, FontAssetType.WOFF, FontAssetType.TTF, FontAssetType.EOT],
-    assetTypes = [OtherAssetType.CSS, OtherAssetType.JSON, OtherAssetType.HTML],
+    fontTypes = ['woff2', 'woff', 'ttf', 'eot'],
+    assetTypes = ['css', 'json', 'html'],
     fontsUrl = './'
   } = config;
 
@@ -40,12 +41,14 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
   }
 
   try {
+    const { generateFonts } = await import('@denysvuika/fantasticon');
     await generateFonts({
-      inputDir,
+      // Match the Windows path form returned by glob when deriving glyph names.
+      inputDir: toNamespacedPath(inputDir),
       outputDir,
       name,
-      fontTypes: fontTypes as any,
-      assetTypes: assetTypes as any,
+      fontTypes: fontTypes as FontAssetType[],
+      assetTypes: assetTypes as OtherAssetType[],
       fontsUrl
     });
   } catch (error) {

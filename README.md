@@ -14,6 +14,8 @@ It provides a small command-line interface and a TypeScript-friendly API so you 
 
 ## Installation
 
+This package requires Node.js 22 or newer.
+
 This package is usually used as project tooling, so installing it as a development dependency is the recommended setup.
 
 ```bash
