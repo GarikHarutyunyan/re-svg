@@ -40,7 +40,12 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
   }
 
   try {
-    await generateFonts({
+    // Fantasticon 2 passes Windows path separators to glob as escapes.
+    const generate = process.platform === 'win32'
+      ? (await import('@fukumong/fantasticon')).generateFonts
+      : generateFonts;
+
+    await generate({
       inputDir,
       outputDir,
       name,
