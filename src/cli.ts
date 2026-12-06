@@ -43,7 +43,7 @@ async function main() {
       const outputDir = options.output ?? saved?.outputDir ?? './src/generated/icons';
       const name = options.name ?? saved?.name ?? 're-svg-icons';
       const fontTypes = options.formats?.split(',').map((format: string) => format.trim())
-        ?? saved?.fontTypes ?? (firstRun ? ['woff2'] : ['woff2', 'woff', 'ttf', 'eot']);
+        ?? saved?.fontTypes ?? ['woff2', 'woff', 'ttf', 'eot'];
       const config = {
         inputDir, outputDir, name, fontTypes,
         assetTypes: saved?.assetTypes,
@@ -56,7 +56,15 @@ async function main() {
       console.log(`Generated ${name} into ${outputDir}.`);
       if (firstRun && process.stdin.isTTY && process.stdout.isTTY) {
         try {
-          await fs.writeFile(configFilename, JSON.stringify(config, null, 2) + '\n', { flag: 'wx' });
+          const { reactComponent, reactComponentName, ...settings } = config;
+          const starter = {
+            ...settings,
+            react: reactComponent === undefined ? undefined : {
+              componentPath: reactComponent,
+              componentName: reactComponentName
+            }
+          };
+          await fs.writeFile(configFilename, JSON.stringify(starter, null, 2) + '\n', { flag: 'wx' });
           console.log(`Saved ./${configFilename}`);
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;

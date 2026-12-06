@@ -18,7 +18,8 @@ export async function readProjectConfig(filename?: string): Promise<Partial<Icon
     const value: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected a JSON object.');
     const config: Partial<IconFontConfig> = {};
-    for (const [key, entry] of Object.entries(value)) {
+    const { react, ...settings } = value as Record<string, unknown>;
+    for (const [key, entry] of Object.entries(settings)) {
       switch (key) {
         case 'inputDir':
         case 'outputDir':
@@ -41,6 +42,25 @@ export async function readProjectConfig(filename?: string): Promise<Partial<Icon
           break;
         default:
           throw new Error(`Unknown setting "${key}".`);
+      }
+    }
+    if (react !== undefined) {
+      if (!react || typeof react !== 'object' || Array.isArray(react)) {
+        throw new Error('react must be a JSON object.');
+      }
+      for (const [key, entry] of Object.entries(react)) {
+        switch (key) {
+          case 'componentPath':
+            if (typeof entry !== 'string' || !entry.trim()) throw new Error('react.componentPath must be a non-empty path.');
+            config.reactComponent = resolve(dirname(path), entry);
+            break;
+          case 'componentName':
+            if (typeof entry !== 'string') throw new Error('react.componentName must be a string.');
+            config.reactComponentName = entry;
+            break;
+          default:
+            throw new Error(`Unknown setting "react.${key}".`);
+        }
       }
     }
     return config;

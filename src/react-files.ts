@@ -58,7 +58,7 @@ export function createReactFiles(
     '// This file belongs to your app and is safe to edit.',
     '// icon-gen preserves it at the configured component path and regenerates the font data separately.',
     '// Renaming or moving this file leaves that path empty, so the next run creates a new component there.',
-    '// To keep using a moved file, update reactComponent and its relative CSS and data imports.',
+    '// To keep using a moved file, update the configured component path and its relative CSS and data imports.',
     '// Changing the configured component name only affects a new scaffold. Rename existing exports in this file.',
     "import * as react from 'react';",
     typescript
