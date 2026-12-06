@@ -11,6 +11,17 @@
   },
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./react": {
+      "types": "./lib/react.d.ts",
+      "default": "./lib/react.js"
+    },
+    "./package.json": "./package.json"
+  },
   "bin": {
     "icon-gen": "lib/cli.js"
   },
@@ -38,9 +49,19 @@
     "@denysvuika/fantasticon": "1.1.5",
     "commander": "^11.1.0"
   },
+  "peerDependencies": {
+    "react": "^18.0.0 || ^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "typescript": "^5.3.3",
-    "@types/node": "^20.10.6"
+    "@types/node": "^20.10.6",
+    "@types/react": "^19.0.0",
+    "react": "^19.0.0"
   },
   "engines": {
     "node": ">=22"

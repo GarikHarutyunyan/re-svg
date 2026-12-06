@@ -16,6 +16,7 @@ async function main() {
     .option('-n, --name <name>', 'Font family name', 're-svg-icons')
     .option('-f, --formats <formats>', 'Comma-separated font formats (woff2,woff,ttf,eot)', 'woff2,woff,ttf,eot')
     .option('--fonts-url <url>', 'CSS font URL path', '')
+    .option('--react-component <path>', 'Create a .tsx or .jsx Icon component if missing')
     .action(async (options) => {
       try {
         const fontTypes = options.formats.split(',').map((f: string) => f.trim());
@@ -30,7 +31,8 @@ async function main() {
           outputDir: options.output,
           name: options.name,
           fontTypes,
-          fontsUrl: options.fontsUrl
+          fontsUrl: options.fontsUrl,
+          reactComponent: options.reactComponent
         });
 
         console.log('✓ Icon font generated successfully!');
