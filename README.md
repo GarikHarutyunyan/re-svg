@@ -71,6 +71,29 @@ npx icon-gen --input ./icons --output ./dist --fonts-url /assets/fonts
 npx icon-gen --help
 ```
 
+## Project configuration
+
+Create `re-svg.config.json` in the directory where you run `npx icon-gen`. For example:
+
+```json
+{
+  "inputDir": "./icons",
+  "outputDir": "./src/generated/icons",
+  "name": "app-icons",
+  "fontTypes": ["woff2"],
+  "reactComponent": "./src/components/AppIcon/index.tsx",
+  "reactComponentName": "AppIcon"
+}
+```
+
+Run `npx icon-gen` to reuse these settings. Use `--config <path>` for another JSON file. Paths in the config are relative to that file. Paths passed as CLI flags are relative to the working directory. CLI flags take precedence for the current run.
+
+On the first interactive run without a config, the CLI asks for the SVG folder if you did not pass one. It offers `./icons` when that directory exists. The starter settings use WOFF2 and `./src/generated/icons`. The CLI saves these settings after successful generation. Pass both input and output flags to generate directly with the existing font defaults. In CI, provide the input through a config or flag.
+
+Set the full component path and the named export independently. Both `./src/components/AppIcon/AppIcon.tsx` and `./src/components/AppIcon/index.tsx` work with `"reactComponentName": "AppIcon"`. Use `.jsx` for JavaScript. The export defaults to `Icon`. Use `--react-component-name AppIcon` to set it for one CLI run.
+
+Edit the component freely. The generator preserves the file at the configured path, including its export name. If you rename or move the file while keeping the old path in the config, the next run creates a new file at that old path. To keep a moved component, update the configured path and fix its relative imports. Rename the export directly in an existing component and update app imports to match.
+
 ## Library Usage
 
 ```ts
@@ -97,6 +120,7 @@ interface IconFontConfig {
   assetTypes?: string[];
   fontsUrl?: string;
   reactComponent?: string;
+  reactComponentName?: string;
 }
 ```
 

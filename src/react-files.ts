@@ -14,8 +14,12 @@ export function createReactFiles(
   componentPath: string,
   outputDir: string,
   fontFamily: string,
-  codepoints: Readonly<Record<string, number>>
+  codepoints: Readonly<Record<string, number>>,
+  componentName: string
 ) {
+  if (!/^[A-Z][\w$]*$/.test(componentName) || componentName === 'IconName') {
+    throw new Error('The React component name must be a PascalCase identifier other than IconName.');
+  }
   const extension = extname(componentPath);
   if (extension !== '.tsx' && extension !== '.jsx') {
     throw new Error('The React component path must end in .tsx or .jsx.');
@@ -51,10 +55,15 @@ export function createReactFiles(
   ].join('\n');
 
   const component = [
-    "import * as React from 'react';",
+    '// This file belongs to your app and is safe to edit.',
+    '// icon-gen preserves it at the configured component path and regenerates the font data separately.',
+    '// Renaming or moving this file leaves that path empty, so the next run creates a new component there.',
+    '// To keep using a moved file, update reactComponent and its relative CSS and data imports.',
+    '// Changing the configured component name only affects a new scaffold. Rename existing exports in this file.',
+    "import * as react from 'react';",
     typescript
-      ? "import { Icon as BaseIcon, type IconProps as BaseIconProps } from 're-svg-pack/react';"
-      : "import { Icon as BaseIcon } from 're-svg-pack/react';",
+      ? "import { Icon as _ReSvgIcon, type IconProps as BaseIconProps } from 're-svg-pack/react';"
+      : "import { Icon as _ReSvgIcon } from 're-svg-pack/react';",
     `import { IconName, codepoints, fontFamily } from ${dataImport};`,
     `import ${cssImport};`,
     '',
@@ -66,8 +75,10 @@ export function createReactFiles(
       '}',
       ''
     ] : []),
-    typescript ? 'export function Icon(props: IconProps): React.ReactElement {' : 'export function Icon(props) {',
-    '  return <BaseIcon {...props} codepoints={codepoints} fontFamily={fontFamily} />;',
+    typescript
+      ? `export function ${componentName}(props: IconProps): react.ReactElement {`
+      : `export function ${componentName}(props) {`,
+    '  return <_ReSvgIcon {...props} codepoints={codepoints} fontFamily={fontFamily} />;',
     '}',
     ''
   ].join('\n');

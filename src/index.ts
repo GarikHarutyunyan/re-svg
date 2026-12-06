@@ -11,6 +11,7 @@ export interface IconFontConfig {
   assetTypes?: string[];
   fontsUrl?: string;
   reactComponent?: string;
+  reactComponentName?: string;
 }
 
 /**
@@ -26,8 +27,13 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
     fontTypes = ['woff2', 'woff', 'ttf', 'eot'],
     assetTypes = ['css', 'json', 'html'],
     fontsUrl = './',
-    reactComponent
+    reactComponent,
+    reactComponentName = 'Icon'
   } = config;
+
+  if (config.reactComponentName !== undefined && reactComponent === undefined) {
+    throw new Error('reactComponentName requires a reactComponent path.');
+  }
 
   // Validate input directory exists
   try {
@@ -64,7 +70,7 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
       ...options,
       assetTypes: [...new Set<OtherAssetType>([...options.assetTypes, 'css' as OtherAssetType])]
     } as RunnerOptions);
-    const reactFiles = createReactFiles(reactComponent, outputDir, name, codepoints);
+    const reactFiles = createReactFiles(reactComponent, outputDir, name, codepoints, reactComponentName);
 
     for (const [extension, content] of Object.entries(assetsOut)) {
       if (content !== undefined) {
