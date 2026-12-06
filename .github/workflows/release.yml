@@ -1,0 +1,113 @@
+name: Stage and finalize npm releases
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to finalize after npm approval
+        required: true
+        type: string
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: npm-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Verify tag and extract release notes
+        run: |
+          node .github/scripts/release-notes.mjs "$TAG" "$RUNNER_TEMP/release-notes.md"
+          test "$(git cat-file -t "refs/tags/$TAG")" = tag
+          test "$(git rev-parse "$TAG^{commit}")" = "$(git rev-parse HEAD)"
+          git merge-base --is-ancestor HEAD origin/master
+      - name: Build and pack
+        run: |
+          npm install --global npm@11.16.0 --ignore-scripts
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run build
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+      - name: Verify the packed CLI
+        run: |
+          archive="$RUNNER_TEMP/re-svg-pack-${TAG#v}.tgz"
+          mkdir "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          printf '{"name":"release-smoke","private":true}\n' > package.json
+          npm install --ignore-scripts --no-audit --no-fund "$archive"
+          test "$(./node_modules/.bin/icon-gen --version)" = "${TAG#v}"
+      - name: Record the archive in a draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive="re-svg-pack-${TAG#v}.tgz"
+          if gh release view "$TAG" --json isDraft --jq .isDraft > "$RUNNER_TEMP/draft"; then
+            test "$(cat "$RUNNER_TEMP/draft")" = true
+            mkdir "$RUNNER_TEMP/existing"
+            gh release download "$TAG" --pattern "$archive" --dir "$RUNNER_TEMP/existing"
+            cmp "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/existing/$archive"
+          else
+            gh release create "$TAG" "$RUNNER_TEMP/$archive" --verify-tag --draft \
+              --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
+      - name: Stage the archive for maintainer approval
+        run: |
+          npm stage publish "$RUNNER_TEMP/re-svg-pack-${TAG#v}.tgz" --access public --tag latest
+          printf 'Approve **re-svg-pack@%s** under Staged Packages on npm, then run this workflow with tag **%s**.\n' \
+            "${TAG#v}" "$TAG" >> "$GITHUB_STEP_SUMMARY"
+
+  finalize:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify npm publication and publish the draft
+        run: |
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Expected a release tag in vX.Y.Z form." >&2
+            exit 1
+          fi
+          version="${TAG#v}"
+          archive="re-svg-pack-$version.tgz"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$archive" --dir "$RUNNER_TEMP"
+          local_integrity="sha512-$(openssl dgst -sha512 -binary "$RUNNER_TEMP/$archive" | openssl base64 -A)"
+          published_integrity="$(npm view "re-svg-pack@$version" dist.integrity --registry=https://registry.npmjs.org --prefer-online)"
+          if [[ "$published_integrity" != "$local_integrity" ]]; then
+            echo "The public npm version is missing or its integrity differs from the draft archive." >&2
+            exit 1
+          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          printf 'Verified [re-svg-pack@%s](https://www.npmjs.com/package/re-svg-pack/v/%s) and published the GitHub Release.\n' \
+            "$version" "$version" >> "$GITHUB_STEP_SUMMARY"
