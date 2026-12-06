@@ -123,6 +123,7 @@ interface IconFontConfig {
   fontsUrl?: string;
   reactComponent?: string;
   reactComponentName?: string;
+  codepointsFile?: string;
 }
 ```
 
@@ -199,6 +200,16 @@ await generateIconFont({
 ```
 
 The React option always generates CSS because the component needs it to load the font. For font-only generation, leave out the React option. The CLI and Node API can generate fonts in projects without React.
+
+## Stable glyph mappings
+
+Each font writes a separate `<name>.codepoints.json` file. Keep it between runs to preserve existing assignments, even when you change font formats or regenerate React data.
+
+- When upgrading an existing project, the first run imports assignments from the generated `<name>.json` file if it is available.
+- Adding an SVG uses an unused codepoint. Removing an SVG removes it from the font, CSS, active metadata, and React names. Its saved slot stays reserved, so restoring the same icon ID restores that slot.
+- Renaming an SVG to a different icon ID gives it a new slot. Its previous ID keeps its reserved slot.
+- If you clean the output folder between builds, include a separate `"codepointsFile": "./icon-codepoints.json"` in project config and commit that file. You can also pass `--codepoints-file` or use `codepointsFile` in the Node API. Use a distinct mapping for each icon set.
+- If generation reports a locked mapping, wait for the other process. After a process is interrupted, remove the reported `.lock` file only once you confirm the other process has stopped.
 
 ## Output
 

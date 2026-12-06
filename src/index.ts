@@ -1,6 +1,7 @@
 import type { FontAssetType, OtherAssetType, RunnerOptions } from '@denysvuika/fantasticon';
 import { promises as fs } from 'fs';
-import { join, toNamespacedPath } from 'path';
+import { extname, join, relative, toNamespacedPath } from 'path';
+import { assignCodepoints, readCodepoints, saveCodepoints, withCodepointLock } from './codepoints';
 import { createReactFiles, writeReactFiles } from './react-files';
 
 export interface IconFontConfig {
@@ -12,6 +13,7 @@ export interface IconFontConfig {
   fontsUrl?: string;
   reactComponent?: string;
   reactComponentName?: string;
+  codepointsFile?: string;
 }
 
 /**
@@ -28,21 +30,25 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
     assetTypes = ['css', 'json', 'html'],
     fontsUrl = './',
     reactComponent,
-    reactComponentName = 'Icon'
+    reactComponentName = 'Icon',
+    codepointsFile = join(outputDir, `${name}.codepoints.json`)
   } = config;
 
   if (config.reactComponentName !== undefined && reactComponent === undefined) {
     throw new Error('reactComponentName requires a reactComponent path.');
   }
 
-  // Validate input directory exists
+  const manifest = join(outputDir, `${name}.json`);
+  if (extname(codepointsFile).toLowerCase() !== '.json' || relative(codepointsFile, manifest) === '') {
+    throw new Error('codepointsFile must be a separate .json file from the generated icon metadata.');
+  }
+
   try {
     await fs.access(inputDir);
   } catch (error) {
     throw new Error(`Input directory does not exist: ${inputDir}`);
   }
 
-  // Create output directory if it doesn't exist
   try {
     await fs.mkdir(outputDir, { recursive: true });
   } catch (error) {
@@ -55,29 +61,40 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
       // Match the Windows path form returned by glob when deriving glyph names.
       inputDir: toNamespacedPath(inputDir),
       name,
-      fontTypes: fontTypes as FontAssetType[],
-      assetTypes: assetTypes as OtherAssetType[],
       fontsUrl
     };
-    if (reactComponent === undefined) {
-      await generateFonts({ ...options, outputDir });
-      return;
-    }
+    await withCodepointLock(codepointsFile, async () => {
+      const previous = await readCodepoints(codepointsFile);
+      const history = previous ?? await readCodepoints(manifest) ?? new Map<string, number>();
 
-    // Collect assets in memory so a name collision leaves existing output intact.
-    // Fantasticon supports an omitted output directory at runtime.
-    const { assetsOut, codepoints } = await generateFonts({
-      ...options,
-      assetTypes: [...new Set<OtherAssetType>([...options.assetTypes, 'css' as OtherAssetType])]
-    } as RunnerOptions);
-    const reactFiles = createReactFiles(reactComponent, outputDir, name, codepoints, reactComponentName);
-
-    for (const [extension, content] of Object.entries(assetsOut)) {
-      if (content !== undefined) {
-        await fs.writeFile(join(outputDir, `${name}.${extension}`), content);
+      // The pinned generator can discover its canonical IDs without generating any assets.
+      // It also supports an omitted output directory at runtime.
+      const { assetsIn } = await generateFonts({ ...options, fontTypes: [] as FontAssetType[], assetTypes: [] as OtherAssetType[] } as RunnerOptions);
+      const { active, saved } = assignCodepoints(Object.keys(assetsIn), history);
+      const selectedAssets = assetTypes as OtherAssetType[];
+      const result = await generateFonts({
+        ...options,
+        fontTypes: fontTypes as FontAssetType[],
+        assetTypes: reactComponent === undefined ? selectedAssets : [...new Set([...selectedAssets, 'css' as OtherAssetType])],
+        codepoints: active
+      } as RunnerOptions);
+      if (Object.keys(result.assetsIn).length !== Object.keys(active).length ||
+          Object.keys(result.assetsIn).some(id => !Object.prototype.hasOwnProperty.call(active, id))) {
+        throw new Error('SVG files changed during generation. Run the command again.');
       }
-    }
-    await writeReactFiles(reactComponent, reactFiles);
+
+      const reactFiles = reactComponent === undefined ? undefined
+        : createReactFiles(reactComponent, outputDir, name, active, reactComponentName);
+
+      // Reserve committed glyph slots before exposing assets to consumers.
+      if (!previous || saved.size !== previous.size) await saveCodepoints(codepointsFile, saved);
+      for (const [extension, content] of Object.entries(result.assetsOut)) {
+        if (content !== undefined) {
+          await fs.writeFile(join(outputDir, `${name}.${extension}`), content);
+        }
+      }
+      if (reactComponent !== undefined && reactFiles) await writeReactFiles(reactComponent, reactFiles);
+    });
   } catch (error) {
     if (error instanceof Error) {
       throw new Error(`Font generation failed: ${error.message}`);

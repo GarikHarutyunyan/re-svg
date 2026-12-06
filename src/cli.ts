@@ -20,6 +20,7 @@ async function main() {
     .option('--fonts-url <url>', 'CSS font URL path')
     .option('--react-component <path>', 'Create a .tsx or .jsx component if missing')
     .option('--react-component-name <name>', 'Named React component export (default: Icon)')
+    .option('--codepoints-file <path>', 'JSON file for saved glyph mappings')
     .option('--config <path>', 'Read a JSON config from this path')
     .action(async (options) => {
       const saved = await readProjectConfig(options.config);
@@ -59,6 +60,7 @@ async function main() {
       const config = {
         inputDir, outputDir, name, fontTypes,
         assetTypes: saved?.assetTypes,
+        codepointsFile: options.codepointsFile ?? saved?.codepointsFile,
         fontsUrl: options.fontsUrl ?? saved?.fontsUrl ?? '',
         reactComponent: options.reactComponent ?? saved?.reactComponent,
         reactComponentName: options.reactComponentName ?? saved?.reactComponentName

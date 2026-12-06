@@ -16,6 +16,7 @@ test('config normalizes paths and gives nested React options precedence', async 
   const path = join(directory, 'config.json');
   writeFileSync(path, JSON.stringify({
     inputDir: './icons',
+    codepointsFile: './glyphs.json',
     reactComponent: './old/Icon.tsx',
     reactComponentName: 'OldIcon',
     react: { componentPath: './components/Icon.tsx', componentName: 'AppIcon' }
@@ -23,6 +24,7 @@ test('config normalizes paths and gives nested React options precedence', async 
 
   assert.deepEqual(await readProjectConfig(path), {
     inputDir: join(directory, 'icons'),
+    codepointsFile: join(directory, 'glyphs.json'),
     reactComponent: join(directory, 'components/Icon.tsx'),
     reactComponentName: 'AppIcon'
   });

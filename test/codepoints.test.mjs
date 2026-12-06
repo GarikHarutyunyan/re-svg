@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile, unlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { assignCodepoints, readCodepoints, saveCodepoints, withCodepointLock } from '../lib/codepoints.js';
+import { generateIconFont } from '../lib/index.js';
+
+const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
+
+async function temporaryDirectory(t) {
+  const directory = await mkdtemp(join(tmpdir(), 're-svg-codepoints-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+test('assigns unused slots and excludes reserved slots from the active map', () => {
+  const history = new Map([['check', 0xf101], ['removed', 0xf102]]);
+  const { active, saved } = assignCodepoints(['arrow-left', 'check'], history);
+  assert.deepEqual(active, { 'arrow-left': 0xf103, check: 0xf101 });
+  assert.equal(saved.get('removed'), 0xf102);
+  assert.equal(history.has('arrow-left'), false);
+  assert.equal(assignCodepoints(['removed'], saved).active.removed, 0xf102);
+});
+
+test('writes and replaces mappings and validates duplicate or invalid codepoints', async t => {
+  const directory = await temporaryDirectory(t);
+  const path = join(directory, 'codepoints.json');
+  assert.equal(await readCodepoints(path), undefined);
+  await saveCodepoints(path, new Map([['check', 0xf101]]));
+  await saveCodepoints(path, new Map([['check', 0xf101], ['plus', 0xf102]]));
+  assert.deepEqual(await readCodepoints(path), new Map([['check', 0xf101], ['plus', 0xf102]]));
+  assert.deepEqual(await readdir(directory), ['codepoints.json']);
+
+  for (const invalid of ['{', '{"a":61697,"b":61697}', '{"a":55296}', '{"a":"61697"}']) {
+    await writeFile(path, invalid);
+    await assert.rejects(readCodepoints(path), /Invalid codepoint mapping/);
+  }
+});
+
+test('locks a mapping during generation and releases it even when the operation fails', async t => {
+  const path = join(await temporaryDirectory(t), 'nested', 'codepoints.json');
+  const error = new Error('generation failed');
+  await assert.rejects(withCodepointLock(path, async () => {
+    await assert.rejects(withCodepointLock(path, async () => undefined), /mapping is locked/);
+    throw error;
+  }), error);
+  assert.equal(await withCodepointLock(path, async () => 'recovered'), 'recovered');
+});
+
+test('keeps codepoints stable across edits, removals, renames, and restoration', async t => {
+  const directory = await temporaryDirectory(t);
+  const inputDir = join(directory, 'icons');
+  const outputDir = join(directory, 'output');
+  const codepointsFile = join(directory, 'config', 'slots.json');
+  const reactComponent = join(directory, 'Icon.tsx');
+  const manifest = join(outputDir, 'app-icons.json');
+  await mkdir(inputDir);
+  await mkdir(outputDir);
+  // A project upgrading from the previous release may have only the generated JSON.
+  await writeFile(manifest, '{"check":61699}');
+  await writeFile(join(inputDir, 'check.svg'), svg);
+
+  const config = { inputDir, outputDir, name: 'app-icons', fontTypes: ['woff2'], codepointsFile, reactComponent };
+  const generate = async () => {
+    await generateIconFont(config);
+    return JSON.parse(await readFile(manifest, 'utf8'));
+  };
+
+  assert.deepEqual(await generate(), { check: 0xf103 });
+  await writeFile(join(inputDir, 'arrow-left.svg'), svg);
+  assert.deepEqual(await generate(), { 'arrow-left': 0xf101, check: 0xf103 });
+
+  await unlink(join(inputDir, 'check.svg'));
+  await writeFile(join(inputDir, 'check-new.svg'), svg);
+  assert.deepEqual(await generate(), { 'arrow-left': 0xf101, 'check-new': 0xf102 });
+  assert.doesNotMatch(await readFile(join(outputDir, 'app-icons.css'), 'utf8'), /\.icon-check::before/);
+  assert.doesNotMatch(await readFile(join(outputDir, 'app-icons.icon-data.ts'), 'utf8'), /"Check":/);
+  assert.equal((await readCodepoints(codepointsFile)).get('check'), 0xf103);
+
+  await writeFile(join(inputDir, 'check.svg'), svg);
+  assert.deepEqual(await generate(), { 'arrow-left': 0xf101, check: 0xf103, 'check-new': 0xf102 });
+  assert.equal((await readFile(join(outputDir, 'app-icons.woff2'))).toString('ascii', 0, 4), 'wOF2');
+});
+
+test('a corrupt history leaves the existing outputs untouched', async t => {
+  const directory = await temporaryDirectory(t);
+  const inputDir = join(directory, 'icons');
+  const outputDir = join(directory, 'output');
+  const name = 'app-icons';
+  await mkdir(inputDir);
+  await writeFile(join(inputDir, 'check.svg'), svg);
+  await generateIconFont({ inputDir, outputDir, name, fontTypes: ['woff2'] });
+  const fontPath = join(outputDir, 'app-icons.woff2');
+  const before = await readFile(fontPath);
+  await writeFile(join(outputDir, 'app-icons.codepoints.json'), 'invalid');
+  await assert.rejects(generateIconFont({ inputDir, outputDir, name, fontTypes: ['woff2'] }), /Invalid codepoint mapping/);
+  assert.deepEqual(await readFile(fontPath), before);
+});
