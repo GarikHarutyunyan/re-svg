@@ -1,6 +1,7 @@
-import type { FontAssetType, OtherAssetType } from '@denysvuika/fantasticon';
+import type { FontAssetType, OtherAssetType, RunnerOptions } from '@denysvuika/fantasticon';
 import { promises as fs } from 'fs';
-import { toNamespacedPath } from 'path';
+import { join, toNamespacedPath } from 'path';
+import { createReactFiles, writeReactFiles } from './react-files';
 
 export interface IconFontConfig {
   inputDir: string;
@@ -9,6 +10,7 @@ export interface IconFontConfig {
   fontTypes?: string[];
   assetTypes?: string[];
   fontsUrl?: string;
+  reactComponent?: string;
 }
 
 /**
@@ -23,7 +25,8 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
     name = 're-svg-icons',
     fontTypes = ['woff2', 'woff', 'ttf', 'eot'],
     assetTypes = ['css', 'json', 'html'],
-    fontsUrl = './'
+    fontsUrl = './',
+    reactComponent
   } = config;
 
   // Validate input directory exists
@@ -42,15 +45,33 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
 
   try {
     const { generateFonts } = await import('@denysvuika/fantasticon');
-    await generateFonts({
+    const options = {
       // Match the Windows path form returned by glob when deriving glyph names.
       inputDir: toNamespacedPath(inputDir),
-      outputDir,
       name,
       fontTypes: fontTypes as FontAssetType[],
       assetTypes: assetTypes as OtherAssetType[],
       fontsUrl
-    });
+    };
+    if (reactComponent === undefined) {
+      await generateFonts({ ...options, outputDir });
+      return;
+    }
+
+    // Collect assets in memory so a name collision leaves existing output intact.
+    // Fantasticon supports an omitted output directory at runtime.
+    const { assetsOut, codepoints } = await generateFonts({
+      ...options,
+      assetTypes: [...new Set<OtherAssetType>([...options.assetTypes, 'css' as OtherAssetType])]
+    } as RunnerOptions);
+    const reactFiles = createReactFiles(reactComponent, outputDir, name, codepoints);
+
+    for (const [extension, content] of Object.entries(assetsOut)) {
+      if (content !== undefined) {
+        await fs.writeFile(join(outputDir, `${name}.${extension}`), content);
+      }
+    }
+    await writeReactFiles(reactComponent, reactFiles);
   } catch (error) {
     if (error instanceof Error) {
       throw new Error(`Font generation failed: ${error.message}`);

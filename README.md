@@ -50,6 +50,7 @@ npx icon-gen --input <path> --output <path> [options]
 - `-n, --name <name>`: Font family name. Default: `re-svg-icons`
 - `-f, --formats <formats>`: Comma-separated font formats. Default: `woff2,woff,ttf,eot`
 - `--fonts-url <url>`: Base URL/path used inside generated CSS. Default: empty string
+- `--react-component <path>`: Create a React Icon component at a .tsx or .jsx path if that file is missing.
 
 ### Examples
 
@@ -95,6 +96,7 @@ interface IconFontConfig {
   fontTypes?: string[];
   assetTypes?: string[];
   fontsUrl?: string;
+  reactComponent?: string;
 }
 ```
 
@@ -104,6 +106,73 @@ interface IconFontConfig {
 - `fontTypes`: `['woff2', 'woff', 'ttf', 'eot']`
 - `assetTypes`: `['css', 'json', 'html']`
 - `fontsUrl`: `'./'` in the library API
+
+## React usage
+
+Use React 18 or 19 and a bundler that supports JSX and CSS imports. The examples use Node.js 22 or newer and assume the commands run from the app root. Install Re Svg as an app dependency because the component imports its shared renderer.
+
+```bash
+npm install re-svg-pack
+npx icon-gen --input ./icons --output ./src/generated/icons --react-component ./src/components/Icon.tsx
+```
+
+Use `./src/components/Icon.jsx` in a JavaScript app. The extension you choose determines whether the generated icon data is TypeScript or JavaScript. For paths that contain spaces, wrap the path in quotes.
+
+### What gets created
+
+With the command above and the default font name, the files belong in two places.
+
+| Path | When it changes | Where to make changes |
+| --- | --- | --- |
+| `src/components/Icon.tsx` or `Icon.jsx` | Created the first time the selected path is missing. An existing file is preserved exactly. | Edit this file to customize props, JSX, styles, and exports. |
+| `src/generated/icons/re-svg-icons.icon-data.ts` or `.js` | Refreshed on each successful run with the React option. | Add, rename, or remove SVGs in the input folder. |
+| `src/generated/icons/re-svg-icons.css` and font files | Refreshed on each successful run. | Change generation options or SVG inputs. |
+
+The generated component imports the CSS and icon data using paths relative to the component file. TypeScript source uses a `.js` import specifier for the generated `.ts` module. TypeScript and modern bundlers such as Vite resolve it to the source file. The CSS import loads the font via `@font-face`. Keep the generated CSS, font files, and icon data together so their mappings agree.
+
+### Use and customize the component
+
+With an input file named `arrow-left.svg`, use the component from your app's own source directory.
+
+```tsx
+import { Icon, IconName } from './components/Icon';
+
+export function BackButton() {
+  return (
+    <button type="button">
+      <Icon iconName={IconName.ArrowLeft} />
+      Back
+    </button>
+  );
+}
+```
+
+The same JSX works with the JavaScript scaffold. In TypeScript, `IconName.` offers the names from the current SVG set, and the `iconName` prop accepts only values from that set. The wrapper forwards standard span props such as `className` and `style`. Icons are decorative by default. Give a standalone icon an `aria-label` or `aria-labelledby` when it conveys meaning.
+
+The scaffold delegates rendering to `re-svg-pack/react` and supplies the generated font family and codepoint map. You can rename the component or its export. Update the app's imports to match. Keep the font data and stylesheet imports in your component, or update them if you move the component or the generated files.
+
+### Regenerate after changing SVGs
+
+Rerun the same command with the same output and component paths. New SVGs appear in `IconName`. Renaming or removing an SVG removes its old name, so update any consumers that reference it. In plain JavaScript, an unknown icon name renders nothing.
+
+- **Keep your edits.** The generator creates the selected component only if it is missing. If you want a fresh scaffold, move your edited file somewhere safe and rerun the command. You can also generate at a different component path to compare the two.
+- **Resolve name collisions.** Different SVG IDs can produce the same property name, such as `arrow-left` and `arrow_left` both becoming `ArrowLeft`. Generation reports the conflicting IDs before replacing the React assets. Rename one SVG and retry.
+- **Use multiple icon sets.** Give each set a distinct `--name` and its own component path. The font name controls the generated filenames and font family. If you change it later, update the existing component's imports to point to the new files. Do the same if you change the output folder.
+- **Fix a missing glyph.** Check that the current SVG is in the input folder, the component imports the generated stylesheet, and the CSS font URL resolves to the latest font file. If you pass `--fonts-url`, serve the fonts at that URL.
+
+### Use the Node API
+
+Pass the same component path as `reactComponent`.
+
+```ts
+await generateIconFont({
+  inputDir: './icons',
+  outputDir: './src/generated/icons',
+  reactComponent: './src/components/Icon.tsx'
+});
+```
+
+The React option always generates CSS because the component needs it to load the font. For font-only generation, leave out the React option. The CLI and Node API can generate fonts in projects without React.
 
 ## Output
 
@@ -120,7 +189,7 @@ The exact output depends on the selected `fontTypes` and `assetTypes`.
 
 - The published package name is `re-svg-pack`
 - The CLI command is `icon-gen`
-- The library currently exports a font-generation API, not React components
+- The shared React renderer is available from re-svg-pack/react. The generated module supplies the font family and icon names.
 
 ## License
 
