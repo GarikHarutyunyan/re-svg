@@ -46,11 +46,11 @@ jobs:
           test "$(git cat-file -t "refs/tags/$TAG")" = tag
           test "$(git rev-parse "$TAG^{commit}")" = "$(git rev-parse HEAD)"
           git merge-base --is-ancestor HEAD origin/master
-      - name: Build and pack
+      - name: Test and pack
         run: |
           npm install --global npm@11.16.0 --ignore-scripts
           npm install --ignore-scripts --no-audit --no-fund
-          npm run build
+          npm test
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
       - name: Verify the packed CLI
         run: |

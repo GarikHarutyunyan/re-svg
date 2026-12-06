@@ -33,6 +33,7 @@
   ],
   "scripts": {
     "build": "tsc",
+    "test": "npm run build && node --test",
     "prepare": "npm run build",
     "prepublishOnly": "npm run build && npm run test:pack",
     "test:pack": "npm pack --dry-run"
