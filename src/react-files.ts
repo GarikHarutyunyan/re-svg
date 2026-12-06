@@ -54,16 +54,19 @@ export function createReactFiles(
     ''
   ].join('\n');
 
+  const renderer = componentName === 'ReIcon' ? 'ReIconRenderer' : 'ReIcon';
+  const localName = componentName === 'React' ? 'LocalIcon' : componentName;
+  const declaration = localName === componentName ? 'export function' : 'function';
   const component = [
     '// This file belongs to your app and is safe to edit.',
     '// icon-gen preserves it at the configured component path and regenerates the font data separately.',
     '// Renaming or moving this file leaves that path empty, so the next run creates a new component there.',
     '// To keep using a moved file, update the configured component path and its relative CSS and data imports.',
     '// Changing the configured component name only affects a new scaffold. Rename existing exports in this file.',
-    "import * as react from 'react';",
+    "import * as React from 'react';",
     typescript
-      ? "import { Icon as _ReSvgIcon, type IconProps as BaseIconProps } from 're-svg-pack/react';"
-      : "import { Icon as _ReSvgIcon } from 're-svg-pack/react';",
+      ? `import { Icon as ${renderer}, type IconProps as BaseIconProps } from 're-svg-pack/react';`
+      : `import { Icon as ${renderer} } from 're-svg-pack/react';`,
     `import { IconName, codepoints, fontFamily } from ${dataImport};`,
     `import ${cssImport};`,
     '',
@@ -76,10 +79,11 @@ export function createReactFiles(
       ''
     ] : []),
     typescript
-      ? `export function ${componentName}(props: IconProps): react.ReactElement {`
-      : `export function ${componentName}(props) {`,
-    '  return <_ReSvgIcon {...props} codepoints={codepoints} fontFamily={fontFamily} />;',
+      ? `${declaration} ${localName}(props: IconProps): React.ReactElement {`
+      : `${declaration} ${localName}(props) {`,
+    `  return <${renderer} {...props} codepoints={codepoints} fontFamily={fontFamily} />;`,
     '}',
+    ...(localName === componentName ? [] : ['', `export { ${localName} as ${componentName} };`]),
     ''
   ].join('\n');
 
