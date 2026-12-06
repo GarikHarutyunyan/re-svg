@@ -2,6 +2,7 @@
 
 import { program } from 'commander';
 import { promises as fs } from 'fs';
+import { relative } from 'path';
 import { createInterface } from 'readline/promises';
 import { version } from '../package.json';
 import { generateIconFont } from './index';
@@ -40,8 +41,19 @@ async function main() {
         if (inputDir === undefined) throw new Error('An SVG input folder is required.');
       }
 
-      const outputDir = options.output ?? saved?.outputDir ?? './src/generated/icons';
-      const name = options.name ?? saved?.name ?? 're-svg-icons';
+      const configuredOutput = saved?.outputDir ?? './src/generated/icons';
+      const configuredName = saved?.name ?? 're-svg-icons';
+      const outputDir = options.output ?? configuredOutput;
+      const name = options.name ?? configuredName;
+      if (saved?.reactComponent && options.reactComponent === undefined &&
+          (relative(outputDir, configuredOutput) !== '' || name !== configuredName)) {
+        const exists = await fs.stat(saved.reactComponent).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== 'ENOENT') throw error;
+        });
+        if (!exists) {
+          throw new Error('A temporary output or font name would create the configured component with different asset imports. Run without the override to create it first, or pass --react-component with a separate path.');
+        }
+      }
       const fontTypes = options.formats?.split(',').map((format: string) => format.trim())
         ?? saved?.fontTypes ?? ['woff2', 'woff', 'ttf', 'eot'];
       const config = {

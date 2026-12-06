@@ -88,7 +88,7 @@ Create `re-svg.config.json` in the directory where you run `npx icon-gen`. For e
 }
 ```
 
-Run `npx icon-gen` to reuse these settings. Use `--config <path>` for another JSON file. Paths in the config are relative to that file. Paths passed as CLI flags are relative to the working directory. CLI flags take precedence for the current run. Existing flat JSON fields reactComponent and reactComponentName are accepted. Nested React fields take precedence over those aliases.
+Run `npx icon-gen` to reuse these settings. Use `--config <path>` for another JSON file. Paths in the config are relative to that file. Paths passed as CLI flags are relative to the working directory. CLI flags take precedence for the current run. Existing flat JSON fields reactComponent and reactComponentName are accepted. Nested React fields take precedence over those aliases. Generate the configured component once before using a temporary output folder or font name. For a separate scaffold tied to the temporary output, pass an explicit component path with --react-component.
 
 On the first interactive run without a config, the CLI asks for the SVG folder if you did not pass one. It offers `./icons` when that directory exists. The starter settings use WOFF2, WOFF, TTF, and EOT and write to `./src/generated/icons`. The CLI saves these settings after successful generation. Pass both input and output flags to generate directly with the existing font defaults. In CI, provide the input through a config or flag.
 
