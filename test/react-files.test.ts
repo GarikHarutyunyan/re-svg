@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createReactFiles, writeReactFiles } from '../lib/react-files.js';
+import { createReactFiles, writeReactFiles } from '../src/react-files.js';
 
 test('uses relative imports and typed names for a TypeScript component', () => {
   const result = createReactFiles('src/components/AppIcon/index.tsx', 'src/generated', 'app-icons', {

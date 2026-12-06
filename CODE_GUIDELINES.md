@@ -2,6 +2,11 @@
 
 This is a living document for Re Svg. Add project-wide coding decisions here so contributors and coding assistants can apply them consistently.
 
+## TypeScript
+
+- Write repository source, tests, and tooling scripts in TypeScript with a .ts extension. Use the existing compiler to run developer tooling on supported Node versions.
+- Keep compiled tests and tooling in the ignored dist/test-runtime directory. Commit the TypeScript source.
+
 ## Unit tests
 
 - Every utility function added or changed must have unit tests in the same PR. Cover its normal behavior, relevant edge cases, and any error paths it handles.

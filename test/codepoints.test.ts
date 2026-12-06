@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
-import { assignCodepoints, readCodepoints, saveCodepoints, withCodepointLock } from '../lib/codepoints.js';
-import { generateIconFont } from '../lib/index.js';
+import { test, type TestContext } from 'node:test';
+import { assignCodepoints, readCodepoints, saveCodepoints, withCodepointLock } from '../src/codepoints.js';
+import { generateIconFont } from '../src/index.js';
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
 
-async function temporaryDirectory(t) {
+async function temporaryDirectory(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 're-svg-codepoints-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   return directory;
@@ -76,7 +76,7 @@ test('keeps codepoints stable across edits, removals, renames, and restoration',
   assert.deepEqual(await generate(), { 'arrow-left': 0xf101, 'check-new': 0xf102 });
   assert.doesNotMatch(await readFile(join(outputDir, 'app-icons.css'), 'utf8'), /\.icon-check::before/);
   assert.doesNotMatch(await readFile(join(outputDir, 'app-icons.icon-data.ts'), 'utf8'), /"Check":/);
-  assert.equal((await readCodepoints(codepointsFile)).get('check'), 0xf103);
+  assert.equal((await readCodepoints(codepointsFile))?.get('check'), 0xf103);
 
   await writeFile(join(inputDir, 'check.svg'), svg);
   assert.deepEqual(await generate(), { 'arrow-left': 0xf101, check: 0xf103, 'check-new': 0xf102 });

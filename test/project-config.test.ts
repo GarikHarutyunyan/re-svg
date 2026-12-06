@@ -4,10 +4,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { readProjectConfig } from '../lib/project-config.js';
+import { readProjectConfig } from '../src/project-config.js';
 
-const cli = fileURLToPath(new URL('../lib/cli.js', import.meta.url));
+const cli = join(__dirname, '../src/cli.js');
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
 
 test('config normalizes paths and gives nested React options precedence', async t => {
@@ -45,7 +44,7 @@ test('temporary asset overrides cannot scaffold at the permanent path', t => {
   }));
   const component = join(directory, 'components/Icon.tsx');
 
-  function run(...args) {
+  function run(...args: string[]) {
     const result = spawnSync(process.execPath, [cli, ...args], { cwd: directory, encoding: 'utf8' });
     assert.ifError(result.error);
     return result;

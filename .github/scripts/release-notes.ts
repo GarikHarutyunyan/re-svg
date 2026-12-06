@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 const [tag, output] = process.argv.slice(2);
 if (!tag || !output || !/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag)) {
-  throw new Error('Usage: node .github/scripts/release-notes.mjs vX.Y.Z <output>');
+  throw new Error('Usage: node dist/test-runtime/.github/scripts/release-notes.js vX.Y.Z <output>');
 }
 
 const { name, version } = JSON.parse(readFileSync('package.json', 'utf8'));
