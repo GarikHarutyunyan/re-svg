@@ -14,8 +14,12 @@ export function createReactFiles(
   componentPath: string,
   outputDir: string,
   fontFamily: string,
-  codepoints: Readonly<Record<string, number>>
+  codepoints: Readonly<Record<string, number>>,
+  componentName: string
 ) {
+  if (!/^[A-Z][\w$]*$/.test(componentName) || componentName === 'IconName') {
+    throw new Error('The React component name must be a PascalCase identifier other than IconName.');
+  }
   const extension = extname(componentPath);
   if (extension !== '.tsx' && extension !== '.jsx') {
     throw new Error('The React component path must end in .tsx or .jsx.');
@@ -50,11 +54,19 @@ export function createReactFiles(
     ''
   ].join('\n');
 
+  const renderer = componentName === 'ReIcon' ? 'ReIconRenderer' : 'ReIcon';
+  const localName = componentName === 'React' ? 'LocalIcon' : componentName;
+  const declaration = localName === componentName ? 'export function' : 'function';
   const component = [
+    '// This file belongs to your app and is safe to edit.',
+    '// icon-gen preserves it at the configured component path and regenerates the font data separately.',
+    '// Renaming or moving this file leaves that path empty, so the next run creates a new component there.',
+    '// To keep using a moved file, update the configured component path and its relative CSS and data imports.',
+    '// Changing the configured component name only affects a new scaffold. Rename existing exports in this file.',
     "import * as React from 'react';",
     typescript
-      ? "import { Icon as BaseIcon, type IconProps as BaseIconProps } from 're-svg-pack/react';"
-      : "import { Icon as BaseIcon } from 're-svg-pack/react';",
+      ? `import { Icon as ${renderer}, type IconProps as BaseIconProps } from 're-svg-pack/react';`
+      : `import { Icon as ${renderer} } from 're-svg-pack/react';`,
     `import { IconName, codepoints, fontFamily } from ${dataImport};`,
     `import ${cssImport};`,
     '',
@@ -66,9 +78,12 @@ export function createReactFiles(
       '}',
       ''
     ] : []),
-    typescript ? 'export function Icon(props: IconProps): React.ReactElement {' : 'export function Icon(props) {',
-    '  return <BaseIcon {...props} codepoints={codepoints} fontFamily={fontFamily} />;',
+    typescript
+      ? `${declaration} ${localName}(props: IconProps): React.ReactElement {`
+      : `${declaration} ${localName}(props) {`,
+    `  return <${renderer} {...props} codepoints={codepoints} fontFamily={fontFamily} />;`,
     '}',
+    ...(localName === componentName ? [] : ['', `export { ${localName} as ${componentName} };`]),
     ''
   ].join('\n');
 
