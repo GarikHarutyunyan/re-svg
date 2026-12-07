@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -152,6 +153,16 @@ test('keeps the generated TypeScript and Sass interfaces for an empty icon set',
   assert.match(emptyModule, /export type AppIconsKey = never;/);
   assert.match(emptyModule, /export enum AppIcons \{\}/);
   assert.match(emptyModule, /APP_ICONS_CODEPOINTS: \{ \[key in AppIcons\]: string \} = \{\};/);
+  const consumer = join(directory, 'consumer.ts');
+  await writeFile(consumer, [
+    "import { AppIcons, APP_ICONS_CODEPOINTS, type AppIconsId, type AppIconsKey } from './output/app-icons';",
+    'export const values = [AppIcons, APP_ICONS_CODEPOINTS];',
+    'export type Names = AppIconsId | AppIconsKey;'
+  ].join('\n'));
+  execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'), '--noEmit', '--strict', consumer], {
+    cwd: directory,
+    stdio: 'inherit'
+  });
   assert.equal(await readAsset('scss'), '$app-icons-font: "app-icons";\n$app-icons-map: ();\n');
   assert.equal(await readAsset('sass'), '$app-icons-font: "app-icons"\n$app-icons-map: ()\n');
 });
