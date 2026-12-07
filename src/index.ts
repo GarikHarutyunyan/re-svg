@@ -1,4 +1,4 @@
-import type { FontAssetType, OtherAssetType, RunnerOptions } from '@denysvuika/fantasticon';
+import type { AssetType, FontAssetType, OtherAssetType, RunnerOptions } from '@denysvuika/fantasticon';
 import { promises as fs } from 'fs';
 import { extname, join, relative, toNamespacedPath } from 'path';
 import { assignCodepoints, readCodepoints, saveCodepoints, withCodepointLock } from './codepoints';
@@ -14,6 +14,28 @@ export interface IconFontConfig {
   reactComponent?: string;
   reactComponentName?: string;
   codepointsFile?: string;
+}
+
+function emptyAssetContents(name: string): Partial<Record<AssetType, string>> {
+  // Match the pinned generator's default names so existing imports still resolve.
+  const enumName = name.replace(/[^a-zA-Z0-9]+(.)?/g, (_, next: string | undefined) => next?.toUpperCase() ?? '')
+    .replace(/^./, first => first.toUpperCase());
+  const constantName = name.replace(/([a-z])([A-Z])/g, '$1_$2').replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '').toUpperCase();
+  const sassVariables = `$${name}-font: ${JSON.stringify(name)}`;
+  return {
+    css: '',
+    json: '{}\n',
+    ts: [
+      `export type ${enumName}Id = never;`,
+      `export type ${enumName}Key = never;`,
+      `export enum ${enumName} {}`,
+      `export const ${constantName}_CODEPOINTS: { [key in ${enumName}]: string } = {};`,
+      ''
+    ].join('\n'),
+    scss: `${sassVariables};\n$${name}-map: ();\n`,
+    sass: `${sassVariables}\n$${name}-map: ()\n`
+  };
 }
 
 /**
@@ -88,12 +110,19 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
       if (discovered === undefined) {
         // Preserve assets that consumers import even when there are no active icons.
         if (!previous) await saveCodepoints(codepointsFile, saved);
-        const selected = new Set([...fontTypes, ...requestedAssets]);
-        for (const extension of Object.values(ASSET_TYPES).filter(extension => selected.has(extension))) {
-          const path = join(outputDir, `${name}.${extension}`);
-          if (extension === OtherAsset.CSS) await fs.writeFile(path, '');
-          else if (extension === OtherAsset.JSON) await fs.writeFile(path, '{}\n');
-          else await fs.rm(path, { force: true });
+        const existingAssets = new Set((await fs.readdir(outputDir, { withFileTypes: true }))
+          .filter(entry => entry.isFile())
+          .map(entry => entry.name));
+        const emptyAssets = emptyAssetContents(name);
+        for (const extension of Object.values(ASSET_TYPES)) {
+          const filename = `${name}.${extension}`;
+          const path = join(outputDir, filename);
+          const content = emptyAssets[extension];
+          if (content === undefined) {
+            if (existingAssets.has(filename)) await fs.rm(path, { force: true });
+          } else if (existingAssets.has(filename) || requestedAssets.some(asset => asset === extension)) {
+            await fs.writeFile(path, content);
+          }
         }
       } else {
         const result = await generateFonts({

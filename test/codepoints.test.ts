@@ -128,3 +128,56 @@ test('clears active assets when the last SVG is removed and restores its reserve
   assert.deepEqual(JSON.parse(await readFile(output('json'), 'utf8')), { check: 0xf101 });
   assert.equal((await readFile(output('woff2'))).toString('ascii', 0, 4), 'wOF2');
 });
+
+test('keeps the generated TypeScript and Sass interfaces for an empty icon set', async t => {
+  const directory = await temporaryDirectory(t);
+  const inputDir = join(directory, 'icons');
+  const outputDir = join(directory, 'output');
+  const name = 'app-icons';
+  const config = { inputDir, outputDir, name, fontTypes: ['woff2'], assetTypes: ['ts', 'scss', 'sass'] };
+  const source = join(inputDir, 'check.svg');
+  const readAsset = (extension: string) => readFile(join(outputDir, `${name}.${extension}`), 'utf8');
+
+  await mkdir(inputDir);
+  await writeFile(source, svg);
+  await generateIconFont(config);
+  const exportsBefore = [...(await readAsset('ts')).matchAll(/^export (?:type|enum|const) (\w+)/gm)].map(match => match[1]);
+  assert.deepEqual(exportsBefore, ['AppIconsId', 'AppIconsKey', 'AppIcons', 'APP_ICONS_CODEPOINTS']);
+
+  await unlink(source);
+  await generateIconFont(config);
+  const emptyModule = await readAsset('ts');
+  assert.deepEqual([...emptyModule.matchAll(/^export (?:type|enum|const) (\w+)/gm)].map(match => match[1]), exportsBefore);
+  assert.match(emptyModule, /export type AppIconsId = never;/);
+  assert.match(emptyModule, /export type AppIconsKey = never;/);
+  assert.match(emptyModule, /export enum AppIcons \{\}/);
+  assert.match(emptyModule, /APP_ICONS_CODEPOINTS: \{ \[key in AppIcons\]: string \} = \{\};/);
+  assert.equal(await readAsset('scss'), '$app-icons-font: "app-icons";\n$app-icons-map: ();\n');
+  assert.equal(await readAsset('sass'), '$app-icons-font: "app-icons"\n$app-icons-map: ()\n');
+});
+
+test('clears old output formats when the last icon is removed and settings change', async t => {
+  const directory = await temporaryDirectory(t);
+  const inputDir = join(directory, 'icons');
+  const outputDir = join(directory, 'output');
+  const name = 'app-icons';
+  const config = { inputDir, outputDir, name, fontTypes: ['woff2'], assetTypes: ['json', 'html'] };
+  const source = join(inputDir, 'check.svg');
+  const output = (extension: string) => join(outputDir, `${name}.${extension}`);
+  await mkdir(inputDir);
+  await writeFile(source, svg);
+  await generateIconFont(config);
+  const history = await readFile(output('codepoints.json'), 'utf8');
+  const unrelated = join(outputDir, 'another-font.woff2');
+  await writeFile(unrelated, 'other font');
+
+  await unlink(source);
+  await generateIconFont({ ...config, fontTypes: ['ttf'], assetTypes: ['css'] });
+  assert.deepEqual(JSON.parse(await readFile(output('json'), 'utf8')), {});
+  assert.equal(await readFile(output('css'), 'utf8'), '');
+  assert.equal(await readFile(output('codepoints.json'), 'utf8'), history);
+  await assert.rejects(readFile(output('woff2')), { code: 'ENOENT' });
+  await assert.rejects(readFile(output('ttf')), { code: 'ENOENT' });
+  await assert.rejects(readFile(output('html')), { code: 'ENOENT' });
+  assert.equal(await readFile(unrelated, 'utf8'), 'other font');
+});

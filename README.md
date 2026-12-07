@@ -208,7 +208,7 @@ Each font writes a separate `<name>.codepoints.json` file. Keep it between runs 
 - When upgrading an existing project, the first run imports assignments from the generated `<name>.json` file if it is available.
 - Adding an SVG uses an unused codepoint. Removing an SVG removes it from the font, CSS, active metadata, and React names. Its saved slot stays reserved, so restoring the same icon ID restores that slot.
 - Renaming an SVG to a different icon ID gives it a new slot. Its previous ID keeps its reserved slot.
-- Removing the last SVG keeps the saved mapping and the React component, clears the generated CSS and icon data, and removes the selected font and preview files. If JSON metadata is enabled, it contains an empty object.
+- Removing the last SVG keeps the saved mapping and the React component. Generated files with that font name are refreshed even if you change the output formats. Stylesheets, JSON, and TypeScript modules keep their import paths with empty icon data. Font and HTML preview files are removed until an SVG is added again.
 - If you clean the output folder between builds, include a separate `"codepointsFile": "./icon-codepoints.json"` in project config and commit that file. You can also pass `--codepoints-file` or use `codepointsFile` in the Node API. Use a distinct mapping for each icon set. A CLI `--name` override uses the default mapping for that font unless you also pass `--codepoints-file`.
 - If generation reports a locked mapping, wait for the other process. After a process is interrupted, remove the reported `.lock` file only once you confirm the other process has stopped.
 
