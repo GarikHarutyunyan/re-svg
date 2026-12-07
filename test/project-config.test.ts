@@ -71,3 +71,37 @@ test('temporary asset overrides cannot scaffold at the permanent path', t => {
   assert.equal(rerun.status, 0, rerun.stderr);
   assert.equal(readFileSync(component, 'utf8'), source);
 });
+
+test('isolates a temporary font name from the configured legacy mapping', t => {
+  const directory = mkdtempSync(join(tmpdir(), 're-svg-config-mapping-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  mkdirSync(join(directory, 'icons'));
+  mkdirSync(join(directory, 'generated'));
+  writeFileSync(join(directory, 'icons/check.svg'), svg);
+  writeFileSync(join(directory, 'generated/primary.json'), '{"check":61699}');
+  writeFileSync(join(directory, 're-svg.config.json'), JSON.stringify({
+    inputDir: './icons',
+    outputDir: './generated',
+    name: 'primary',
+    codepointsFile: './slots.json',
+    fontTypes: ['woff2']
+  }));
+
+  function run(...args: string[]) {
+    const result = spawnSync(process.execPath, [cli, ...args], { cwd: directory, encoding: 'utf8' });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+  }
+
+  run('--name', 'preview');
+  assert.equal(existsSync(join(directory, 'slots.json')), false);
+  assert.deepEqual(JSON.parse(readFileSync(join(directory, 'generated/preview.codepoints.json'), 'utf8')), { check: 0xf101 });
+
+  run('--name', 'another-preview', '--codepoints-file', './preview-slots.json');
+  assert.equal(existsSync(join(directory, 'preview-slots.json')), true);
+  assert.equal(existsSync(join(directory, 'generated/another-preview.codepoints.json')), false);
+
+  run();
+  assert.deepEqual(JSON.parse(readFileSync(join(directory, 'slots.json'), 'utf8')), { check: 0xf103 });
+  assert.deepEqual(JSON.parse(readFileSync(join(directory, 'generated/primary.json'), 'utf8')), { check: 0xf103 });
+});

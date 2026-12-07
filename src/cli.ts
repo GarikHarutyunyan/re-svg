@@ -60,7 +60,7 @@ async function main() {
       const config = {
         inputDir, outputDir, name, fontTypes,
         assetTypes: saved?.assetTypes,
-        codepointsFile: options.codepointsFile ?? saved?.codepointsFile,
+        codepointsFile: options.codepointsFile ?? (name === configuredName ? saved?.codepointsFile : undefined),
         fontsUrl: options.fontsUrl ?? saved?.fontsUrl ?? '',
         reactComponent: options.reactComponent ?? saved?.reactComponent,
         reactComponentName: options.reactComponentName ?? saved?.reactComponentName

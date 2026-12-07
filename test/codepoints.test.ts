@@ -97,3 +97,34 @@ test('a corrupt history leaves the existing outputs untouched', async t => {
   await assert.rejects(generateIconFont({ inputDir, outputDir, name, fontTypes: ['woff2'] }), /Invalid codepoint mapping/);
   assert.deepEqual(await readFile(fontPath), before);
 });
+
+test('clears active assets when the last SVG is removed and restores its reserved slot', async t => {
+  const directory = await temporaryDirectory(t);
+  const inputDir = join(directory, 'icons');
+  const outputDir = join(directory, 'output');
+  const reactComponent = join(directory, 'Icon.tsx');
+  const source = join(inputDir, 'check.svg');
+  const config = { inputDir, outputDir, name: 'app-icons', fontTypes: ['woff2'], reactComponent };
+  const output = (extension: string) => join(outputDir, `app-icons.${extension}`);
+  await mkdir(inputDir);
+  await assert.rejects(generateIconFont(config), /No SVGs found/);
+  await writeFile(source, svg);
+  await generateIconFont(config);
+  const wrapper = await readFile(reactComponent, 'utf8');
+  const history = await readFile(output('codepoints.json'), 'utf8');
+
+  await unlink(source);
+  await generateIconFont(config);
+  assert.deepEqual(JSON.parse(await readFile(output('json'), 'utf8')), {});
+  assert.equal(await readFile(output('css'), 'utf8'), '');
+  assert.match(await readFile(output('icon-data.ts'), 'utf8'), /export const codepoints = \{\};/);
+  assert.equal(await readFile(reactComponent, 'utf8'), wrapper);
+  assert.equal(await readFile(output('codepoints.json'), 'utf8'), history);
+  await assert.rejects(readFile(output('woff2')), { code: 'ENOENT' });
+  await assert.rejects(readFile(output('html')), { code: 'ENOENT' });
+
+  await writeFile(source, svg);
+  await generateIconFont(config);
+  assert.deepEqual(JSON.parse(await readFile(output('json'), 'utf8')), { check: 0xf101 });
+  assert.equal((await readFile(output('woff2'))).toString('ascii', 0, 4), 'wOF2');
+});

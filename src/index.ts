@@ -56,7 +56,7 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
   }
 
   try {
-    const { generateFonts } = await import('@denysvuika/fantasticon');
+    const { generateFonts, ASSET_TYPES, OtherAssetType: OtherAsset } = await import('@denysvuika/fantasticon');
     const options = {
       // Match the Windows path form returned by glob when deriving glyph names.
       inputDir: toNamespacedPath(inputDir),
@@ -69,30 +69,53 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
 
       // The pinned generator can discover its canonical IDs without generating any assets.
       // It also supports an omitted output directory at runtime.
-      const { assetsIn } = await generateFonts({ ...options, fontTypes: [] as FontAssetType[], assetTypes: [] as OtherAssetType[] } as RunnerOptions);
-      const { active, saved } = assignCodepoints(Object.keys(assetsIn), history);
+      const discovered = await generateFonts({ ...options, fontTypes: [] as FontAssetType[], assetTypes: [] as OtherAssetType[] } as RunnerOptions)
+        .catch((error: unknown) => {
+          // Fantasticon rejects empty input. Allow it after a successful generation.
+          if (history.size > 0 && error instanceof Error && error.message === `No SVGs found in ${options.inputDir}`) {
+            return undefined;
+          }
+          throw error;
+        });
+      const { active, saved } = assignCodepoints(Object.keys(discovered?.assetsIn ?? {}), history);
       const selectedAssets = assetTypes as OtherAssetType[];
-      const result = await generateFonts({
-        ...options,
-        fontTypes: fontTypes as FontAssetType[],
-        assetTypes: reactComponent === undefined ? selectedAssets : [...new Set([...selectedAssets, 'css' as OtherAssetType])],
-        codepoints: active
-      } as RunnerOptions);
-      if (Object.keys(result.assetsIn).length !== Object.keys(active).length ||
-          Object.keys(result.assetsIn).some(id => !Object.prototype.hasOwnProperty.call(active, id))) {
-        throw new Error('SVG files changed during generation. Run the command again.');
-      }
-
+      const requestedAssets = reactComponent === undefined
+        ? selectedAssets
+        : [...new Set([...selectedAssets, OtherAsset.CSS])];
       const reactFiles = reactComponent === undefined ? undefined
         : createReactFiles(reactComponent, outputDir, name, active, reactComponentName);
 
-      // Reserve committed glyph slots before exposing assets to consumers.
-      if (!previous || saved.size !== previous.size) await saveCodepoints(codepointsFile, saved);
-      for (const [extension, content] of Object.entries(result.assetsOut)) {
-        if (content !== undefined) {
-          await fs.writeFile(join(outputDir, `${name}.${extension}`), content);
+      if (discovered === undefined) {
+        // Preserve assets that consumers import even when there are no active icons.
+        if (!previous) await saveCodepoints(codepointsFile, saved);
+        const selected = new Set([...fontTypes, ...requestedAssets]);
+        for (const extension of Object.values(ASSET_TYPES).filter(extension => selected.has(extension))) {
+          const path = join(outputDir, `${name}.${extension}`);
+          if (extension === OtherAsset.CSS) await fs.writeFile(path, '');
+          else if (extension === OtherAsset.JSON) await fs.writeFile(path, '{}\n');
+          else await fs.rm(path, { force: true });
+        }
+      } else {
+        const result = await generateFonts({
+          ...options,
+          fontTypes: fontTypes as FontAssetType[],
+          assetTypes: requestedAssets,
+          codepoints: active
+        } as RunnerOptions);
+        if (Object.keys(result.assetsIn).length !== Object.keys(active).length ||
+            Object.keys(result.assetsIn).some(id => !Object.prototype.hasOwnProperty.call(active, id))) {
+          throw new Error('SVG files changed during generation. Run the command again.');
+        }
+
+        // Reserve committed glyph slots before exposing assets to consumers.
+        if (!previous || saved.size !== previous.size) await saveCodepoints(codepointsFile, saved);
+        for (const [extension, content] of Object.entries(result.assetsOut)) {
+          if (content !== undefined) {
+            await fs.writeFile(join(outputDir, `${name}.${extension}`), content);
+          }
         }
       }
+
       if (reactComponent !== undefined && reactFiles) await writeReactFiles(reactComponent, reactFiles);
     });
   } catch (error) {
