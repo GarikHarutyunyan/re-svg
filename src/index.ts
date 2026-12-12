@@ -2,7 +2,7 @@ import type { AssetType, FontAssetType, OtherAssetType, RunnerOptions } from '@d
 import { promises as fs } from 'fs';
 import { extname, join, relative, toNamespacedPath } from 'path';
 import { assignCodepoints, readCodepoints, saveCodepoints, withCodepointLock } from './codepoints';
-import { readAssetInventory, reconcileEmptyAsset, saveAssetInventory, writeGeneratedAsset } from './generated-assets';
+import { readAssetInventory, readRecordedAsset, reconcileEmptyAsset, saveAssetInventory, writeGeneratedAsset } from './generated-assets';
 import { createReactFiles, isGeneratedReactData, renderReactIconData, writeReactComponent } from './react-files';
 
 export interface IconFontConfig {
@@ -91,7 +91,16 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
     await withCodepointLock(inventoryPath, () => withCodepointLock(codepointsFile, async () => {
       const inventory = await readAssetInventory(inventoryPath);
       const previous = await readCodepoints(codepointsFile);
-      const history = previous ?? await readCodepoints(manifest) ?? new Map<string, number>();
+      let history = previous;
+      if (history === undefined) {
+        if (assetTypes.includes(OtherAsset.JSON)) {
+          history = await readCodepoints(manifest);
+        } else {
+          const recorded = await readRecordedAsset(manifest, inventory.get(OtherAsset.JSON));
+          if (recorded !== undefined) history = await readCodepoints(manifest, recorded.toString('utf8'));
+        }
+      }
+      history ??= new Map<string, number>();
 
       // The pinned generator can discover its canonical IDs without generating any assets.
       // It also supports an omitted output directory at runtime.

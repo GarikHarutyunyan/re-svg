@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile, unlink } from 'node:fs/promises';
+import { link, lstat, mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -302,4 +302,112 @@ test('records each successful output even when generation fails later', async t 
   await generateIconFont(config);
   await assert.rejects(readFile(font), { code: 'ENOENT' });
   assert.deepEqual(await readdir(outputDir), ['app-icons.assets.json', 'app-icons.codepoints.json', 'app-icons.css']);
+});
+
+test('does not import or overwrite app-owned JSON when JSON output is disabled', async t => {
+  const directory = await temporaryDirectory(t);
+  const inputDir = join(directory, 'icons');
+  const outputDir = join(directory, 'output');
+  const config = { inputDir, outputDir, name: 'app-icons', fontTypes: ['woff2'], assetTypes: ['css'] };
+  const manifest = join(outputDir, 'app-icons.json');
+  const appMetadata = '{"description":"App settings"}';
+  await mkdir(inputDir);
+  await mkdir(outputDir);
+  await writeFile(join(inputDir, 'check.svg'), svg);
+  await writeFile(manifest, appMetadata);
+
+  await generateIconFont(config);
+  assert.equal(await readFile(manifest, 'utf8'), appMetadata);
+  assert.deepEqual(await readCodepoints(join(outputDir, 'app-icons.codepoints.json')), new Map([['check', 0xf101]]));
+});
+
+test('imports unselected metadata only when it matches the generated copy', async t => {
+  const directory = await temporaryDirectory(t);
+  const inputDir = join(directory, 'icons');
+  const outputDir = join(directory, 'output');
+  const config = { inputDir, outputDir, name: 'app-icons', fontTypes: ['woff2'] };
+  const manifest = join(outputDir, 'app-icons.json');
+  const mapping = join(outputDir, 'app-icons.codepoints.json');
+  await mkdir(inputDir);
+  await mkdir(outputDir);
+  await writeFile(join(inputDir, 'check.svg'), svg);
+  await writeFile(manifest, '{"check":61699}');
+  await generateIconFont(config);
+
+  await unlink(mapping);
+  await generateIconFont({ ...config, assetTypes: ['css'] });
+  assert.deepEqual(await readCodepoints(mapping), new Map([['check', 0xf103]]));
+
+  await unlink(mapping);
+  const replacement = '{"check":61700}';
+  await writeFile(manifest, replacement);
+  await generateIconFont({ ...config, assetTypes: ['css'] });
+  assert.deepEqual(await readCodepoints(mapping), new Map([['check', 0xf101]]));
+  assert.equal(await readFile(manifest, 'utf8'), replacement);
+
+  await unlink(mapping);
+  await unlink(manifest);
+  await mkdir(manifest);
+  await generateIconFont({ ...config, assetTypes: ['css'] });
+  assert.deepEqual(await readdir(manifest), []);
+});
+
+test('replacing generated CSS preserves hard links to the original contents', async t => {
+  const directory = await temporaryDirectory(t);
+  const inputDir = join(directory, 'icons');
+  const outputDir = join(directory, 'output');
+  const config = { inputDir, outputDir, name: 'app-icons', fontTypes: ['woff2'], assetTypes: ['css'] };
+  const css = join(outputDir, 'app-icons.css');
+  const check = join(inputDir, 'check.svg');
+  const plus = join(inputDir, 'plus.svg');
+  const firstCopy = join(directory, 'original.css');
+  const secondCopy = join(directory, 'expanded.css');
+  await mkdir(inputDir);
+  await writeFile(check, svg);
+  await generateIconFont(config);
+  const original = await readFile(css, 'utf8');
+  await link(css, firstCopy);
+
+  await writeFile(plus, svg);
+  await generateIconFont(config);
+  const expanded = await readFile(css, 'utf8');
+  assert.notEqual(expanded, original);
+  assert.equal(await readFile(firstCopy, 'utf8'), original);
+  await link(css, secondCopy);
+
+  await unlink(check);
+  await unlink(plus);
+  await generateIconFont(config);
+  assert.equal(await readFile(css, 'utf8'), '');
+  assert.equal(await readFile(secondCopy, 'utf8'), expanded);
+});
+
+test('regeneration through a symbolic link preserves the link and updates its target', async t => {
+  const directory = await temporaryDirectory(t);
+  const inputDir = join(directory, 'icons');
+  const outputDir = join(directory, 'output');
+  const config = { inputDir, outputDir, name: 'app-icons', fontTypes: ['woff2'], assetTypes: ['css'] };
+  const css = join(outputDir, 'app-icons.css');
+  const target = join(directory, 'stylesheet.css');
+  const original = '/* existing stylesheet */';
+  await mkdir(inputDir);
+  await mkdir(outputDir);
+  await writeFile(join(inputDir, 'check.svg'), svg);
+  await writeFile(target, original);
+  try {
+    await symlink(target, css, 'file');
+  } catch (error) {
+    if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+    t.skip('Creating symbolic links requires Developer Mode or additional privileges on this Windows host.');
+    return;
+  }
+
+  await generateIconFont(config);
+  assert.ok((await lstat(css)).isSymbolicLink());
+  assert.match(await readFile(target, 'utf8'), /\.icon-check::before/);
+
+  await unlink(target);
+  await generateIconFont(config);
+  assert.ok((await lstat(css)).isSymbolicLink());
+  assert.match(await readFile(target, 'utf8'), /\.icon-check::before/);
 });
