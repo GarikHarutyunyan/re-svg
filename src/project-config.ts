@@ -23,6 +23,7 @@ export async function readProjectConfig(filename?: string): Promise<Partial<Icon
       switch (key) {
         case 'inputDir':
         case 'outputDir':
+        case 'codepointsFile':
         case 'reactComponent':
           if (typeof entry !== 'string' || !entry.trim()) throw new Error(`${key} must be a non-empty path.`);
           config[key] = resolve(dirname(path), entry);

@@ -40,9 +40,8 @@ jobs:
           node-version: '24'
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - name: Verify tag and extract release notes
+      - name: Verify annotated release tag
         run: |
-          node .github/scripts/release-notes.mjs "$TAG" "$RUNNER_TEMP/release-notes.md"
           test "$(git cat-file -t "refs/tags/$TAG")" = tag
           test "$(git rev-parse "$TAG^{commit}")" = "$(git rev-parse HEAD)"
           git merge-base --is-ancestor HEAD origin/master
@@ -51,6 +50,7 @@ jobs:
           npm install --global npm@11.16.0 --ignore-scripts
           npm install --ignore-scripts --no-audit --no-fund
           npm test
+          node dist/test-runtime/.github/scripts/release-notes.js "$TAG" "$RUNNER_TEMP/release-notes.md"
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
       - name: Verify the packed CLI
         run: |

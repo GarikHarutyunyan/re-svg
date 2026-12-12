@@ -3,12 +3,11 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { test, type TestContext } from 'node:test';
 
-const script = fileURLToPath(new URL('../.github/scripts/release-notes.mjs', import.meta.url));
+const script = join(__dirname, '../.github/scripts/release-notes.js');
 
-function extractNotes(t, notes, tag = 'v0.4.0') {
+function extractNotes(t: TestContext, notes: string, tag = 'v0.4.0') {
   const directory = mkdtempSync(join(tmpdir(), 're-svg-release-notes-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   writeFileSync(join(directory, 'package.json'), '{"name":"re-svg-pack","version":"0.4.0"}');
