@@ -1,6 +1,6 @@
-import { randomUUID } from 'crypto';
 import { promises as fs } from 'fs';
 import { dirname } from 'path';
+import { writeJsonFile } from './json-file';
 
 const firstCodepoint = 0xF101;
 const lastBmpPrivateUse = 0xF8FF;
@@ -63,11 +63,11 @@ export function assignCodepoints(ids: string[], history: ReadonlyMap<string, num
   return { active: Object.fromEntries(active), saved };
 }
 
-export async function withCodepointLock<T>(path: string, operation: () => Promise<T>): Promise<T> {
+export async function withCodepointLock<T>(path: string, operation: () => Promise<T>, description = 'Codepoint mapping'): Promise<T> {
   await fs.mkdir(dirname(path), { recursive: true });
   const lockPath = `${path}.lock`;
   const lock = await fs.open(lockPath, 'wx').catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'EEXIST') throw new Error(`Codepoint mapping is locked: ${lockPath}. Wait for the other generation to finish.`);
+    if (error.code === 'EEXIST') throw new Error(`${description} is locked: ${lockPath}. Wait for the other generation to finish.`);
     throw error;
   });
 
@@ -83,12 +83,5 @@ export async function withCodepointLock<T>(path: string, operation: () => Promis
 }
 
 export async function saveCodepoints(path: string, codepoints: ReadonlyMap<string, number>): Promise<void> {
-  const temporaryPath = `${path}.${randomUUID()}.tmp`;
-  await fs.writeFile(temporaryPath, JSON.stringify(Object.fromEntries(codepoints), null, 2) + '\n', { flag: 'wx' });
-  try {
-    await fs.rename(temporaryPath, path);
-  } catch (error) {
-    await fs.rm(temporaryPath, { force: true });
-    throw error;
-  }
+  await writeJsonFile(path, Object.fromEntries(codepoints));
 }

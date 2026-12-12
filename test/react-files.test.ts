@@ -3,7 +3,8 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createReactFiles, writeReactFiles } from '../src/react-files.js';
+import { generateIconFont } from '../src/index.js';
+import { createReactFiles } from '../src/react-files.js';
 
 test('uses relative imports and typed names for a TypeScript component', () => {
   const result = createReactFiles('src/components/AppIcon/index.tsx', 'src/generated', 'app-icons', {
@@ -39,16 +40,21 @@ test('refreshes font data while preserving an edited component', async t => {
   t.after(() => rm(directory, { recursive: true, force: true }));
   const componentPath = join(directory, 'components', 'Icon.tsx');
   const outputDir = join(directory, 'generated');
-  await mkdir(outputDir);
+  const inputDir = join(directory, 'icons');
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
+  const config = { inputDir, outputDir, name: 'app-icons', fontTypes: ['woff2'], reactComponent: componentPath };
+  await mkdir(inputDir);
+  await writeFile(join(inputDir, 'check.svg'), svg);
 
   const first = createReactFiles(componentPath, outputDir, 'app-icons', { check: 61697 }, 'Icon');
-  await writeReactFiles(componentPath, first);
+  await generateIconFont(config);
   assert.equal(await readFile(componentPath, 'utf8'), first.component);
 
   const edited = first.component + '// Local customization\n';
   await writeFile(componentPath, edited);
   const second = createReactFiles(componentPath, outputDir, 'app-icons', { check: 61697, plus: 61698 }, 'Icon');
-  await writeReactFiles(componentPath, second);
+  await writeFile(join(inputDir, 'plus.svg'), svg);
+  await generateIconFont(config);
   assert.equal(await readFile(componentPath, 'utf8'), edited);
   assert.equal(await readFile(second.dataPath, 'utf8'), second.data);
 });

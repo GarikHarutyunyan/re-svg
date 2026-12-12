@@ -10,21 +10,24 @@ function importPath(componentPath: string, assetPath: string): string {
   return portable.startsWith('../') ? portable : `./${portable}`;
 }
 
-export function createReactFiles(
-  componentPath: string,
-  outputDir: string,
-  fontFamily: string,
-  codepoints: Readonly<Record<string, number>>,
-  componentName: string
-) {
-  if (!/^[A-Z][\w$]*$/.test(componentName) || componentName === 'IconName') {
-    throw new Error('The React component name must be a PascalCase identifier other than IconName.');
+const dataHeader = '// Regenerate this file with icon-gen.';
+
+export function isGeneratedReactData(content: string, fontFamily: string, typescript: boolean): boolean {
+  const source = content.replace(/\r\n/g, '\n');
+  if (!source.startsWith(dataHeader + '\n')) return false;
+
+  const codepoints = source.match(/^export const codepoints = (\{[\s\S]*?\});$/m)?.[1];
+  if (codepoints === undefined) return false;
+  try {
+    return renderReactIconData(fontFamily, JSON.parse(codepoints), typescript) === source;
+  } catch {
+    return false;
   }
-  const extension = extname(componentPath);
-  if (extension !== '.tsx' && extension !== '.jsx') {
-    throw new Error('The React component path must end in .tsx or .jsx.');
-  }
-  const typescript = extension === '.tsx';
+}
+
+export function renderReactIconData(
+  fontFamily: string, codepoints: Readonly<Record<string, number>>, typescript: boolean
+): string {
   const iconNames = new Map<string, string>();
 
   for (const id of Object.keys(codepoints)) {
@@ -41,18 +44,36 @@ export function createReactFiles(
     iconNames.set(key, id);
   }
 
-  const dataBase = join(outputDir, `${fontFamily}.icon-data`);
-  const dataPath = `${dataBase}.${typescript ? 'ts' : 'js'}`;
-  const cssImport = JSON.stringify(importPath(componentPath, join(outputDir, `${fontFamily}.css`)));
-  const dataImport = JSON.stringify(importPath(componentPath, `${dataBase}.js`));
   const names = JSON.stringify(Object.fromEntries(iconNames), null, 2);
-  const data = [
-    '// Regenerate this file with icon-gen.',
+  return [
+    dataHeader,
     `export const IconName = Object.freeze(${names}${typescript ? ' as const' : ''});`,
     `export const codepoints = ${JSON.stringify(codepoints, null, 2)};`,
     `export const fontFamily = ${JSON.stringify(fontFamily)};`,
     ''
   ].join('\n');
+}
+
+export function createReactFiles(
+  componentPath: string,
+  outputDir: string,
+  fontFamily: string,
+  codepoints: Readonly<Record<string, number>>,
+  componentName: string
+) {
+  if (!/^[A-Z][\w$]*$/.test(componentName) || componentName === 'IconName') {
+    throw new Error('The React component name must be a PascalCase identifier other than IconName.');
+  }
+  const extension = extname(componentPath);
+  if (extension !== '.tsx' && extension !== '.jsx') {
+    throw new Error('The React component path must end in .tsx or .jsx.');
+  }
+  const typescript = extension === '.tsx';
+  const dataExtension = typescript ? 'icon-data.ts' : 'icon-data.js';
+  const dataPath = join(outputDir, `${fontFamily}.${dataExtension}`);
+  const cssImport = JSON.stringify(importPath(componentPath, join(outputDir, `${fontFamily}.css`)));
+  const dataImport = JSON.stringify(importPath(componentPath, join(outputDir, `${fontFamily}.icon-data.js`)));
+  const data = renderReactIconData(fontFamily, codepoints, typescript);
 
   const renderer = componentName === 'ReIcon' ? 'ReIconRenderer' : 'ReIcon';
   const localName = componentName === 'React' ? 'LocalIcon' : componentName;
@@ -87,15 +108,11 @@ export function createReactFiles(
     ''
   ].join('\n');
 
-  return { dataPath, data, component };
+  return { dataPath, dataExtension, data, component };
 }
 
-export async function writeReactFiles(
-  componentPath: string,
-  { dataPath, data, component }: ReturnType<typeof createReactFiles>
-): Promise<void> {
+export async function writeReactComponent(componentPath: string, component: string): Promise<void> {
   await fs.mkdir(dirname(componentPath), { recursive: true });
-  await fs.writeFile(dataPath, data);
   try {
     await fs.writeFile(componentPath, component, { flag: 'wx' });
   } catch (error) {

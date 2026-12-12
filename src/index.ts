@@ -2,7 +2,8 @@ import type { AssetType, FontAssetType, OtherAssetType, RunnerOptions } from '@d
 import { promises as fs } from 'fs';
 import { extname, join, relative, toNamespacedPath } from 'path';
 import { assignCodepoints, readCodepoints, saveCodepoints, withCodepointLock } from './codepoints';
-import { createReactFiles, writeReactFiles } from './react-files';
+import { readAssetInventory, reconcileEmptyAsset, saveAssetInventory, writeGeneratedAsset } from './generated-assets';
+import { createReactFiles, isGeneratedReactData, renderReactIconData, writeReactComponent } from './react-files';
 
 export interface IconFontConfig {
   inputDir: string;
@@ -61,8 +62,10 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
   }
 
   const manifest = join(outputDir, `${name}.json`);
-  if (extname(codepointsFile).toLowerCase() !== '.json' || relative(codepointsFile, manifest) === '') {
-    throw new Error('codepointsFile must be a separate .json file from the generated icon metadata.');
+  const inventoryPath = join(outputDir, `${name}.assets.json`);
+  if (extname(codepointsFile).toLowerCase() !== '.json' || relative(codepointsFile, manifest) === '' ||
+      relative(codepointsFile, inventoryPath) === '') {
+    throw new Error('codepointsFile must be a separate .json file from the generated icon metadata and asset inventory.');
   }
 
   try {
@@ -85,7 +88,8 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
       name,
       fontsUrl
     };
-    await withCodepointLock(codepointsFile, async () => {
+    await withCodepointLock(inventoryPath, () => withCodepointLock(codepointsFile, async () => {
+      const inventory = await readAssetInventory(inventoryPath);
       const previous = await readCodepoints(codepointsFile);
       const history = previous ?? await readCodepoints(manifest) ?? new Map<string, number>();
 
@@ -107,46 +111,56 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
       const reactFiles = reactComponent === undefined ? undefined
         : createReactFiles(reactComponent, outputDir, name, active, reactComponentName);
 
-      if (discovered === undefined) {
-        // Preserve assets that consumers import even when there are no active icons.
-        if (!previous) await saveCodepoints(codepointsFile, saved);
-        const existingAssets = new Set((await fs.readdir(outputDir, { withFileTypes: true }))
-          .filter(entry => entry.isFile())
-          .map(entry => entry.name));
-        const emptyAssets = emptyAssetContents(name);
-        for (const extension of Object.values(ASSET_TYPES)) {
-          const filename = `${name}.${extension}`;
-          const path = join(outputDir, filename);
-          const content = emptyAssets[extension];
-          if (content === undefined) {
-            if (existingAssets.has(filename)) await fs.rm(path, { force: true });
-          } else if (existingAssets.has(filename) || requestedAssets.some(asset => asset === extension)) {
-            await fs.writeFile(path, content);
+      const originalInventory = JSON.stringify([...inventory]);
+      try {
+        if (discovered === undefined) {
+          if (!previous) await saveCodepoints(codepointsFile, saved);
+          const emptyAssets = emptyAssetContents(name);
+          for (const extension of Object.values(ASSET_TYPES)) {
+            await reconcileEmptyAsset(
+              join(outputDir, `${name}.${extension}`), extension, emptyAssets[extension],
+              requestedAssets.some(asset => asset === extension), inventory
+            );
           }
-        }
-      } else {
-        const result = await generateFonts({
-          ...options,
-          fontTypes: fontTypes as FontAssetType[],
-          assetTypes: requestedAssets,
-          codepoints: active
-        } as RunnerOptions);
-        if (Object.keys(result.assetsIn).length !== Object.keys(active).length ||
-            Object.keys(result.assetsIn).some(id => !Object.prototype.hasOwnProperty.call(active, id))) {
-          throw new Error('SVG files changed during generation. Run the command again.');
+          for (const extension of ['icon-data.ts', 'icon-data.js']) {
+            await reconcileEmptyAsset(
+              join(outputDir, `${name}.${extension}`), extension,
+              renderReactIconData(name, active, extension === 'icon-data.ts'),
+              reactFiles?.dataExtension === extension, inventory, content => isGeneratedReactData(content, name, extension === 'icon-data.ts')
+            );
+          }
+        } else {
+          const result = await generateFonts({
+            ...options,
+            fontTypes: fontTypes as FontAssetType[],
+            assetTypes: requestedAssets,
+            codepoints: active
+          } as RunnerOptions);
+          if (Object.keys(result.assetsIn).length !== Object.keys(active).length ||
+              Object.keys(result.assetsIn).some(id => !Object.prototype.hasOwnProperty.call(active, id))) {
+            throw new Error('SVG files changed during generation. Run the command again.');
+          }
+
+          // Reserve committed glyph slots before exposing assets to consumers.
+          if (!previous || saved.size !== previous.size) await saveCodepoints(codepointsFile, saved);
+          for (const [extension, content] of Object.entries(result.assetsOut)) {
+            if (content !== undefined) {
+              await writeGeneratedAsset(join(outputDir, `${name}.${extension}`), extension, content, inventory);
+            }
+          }
+          if (reactFiles) {
+            await writeGeneratedAsset(reactFiles.dataPath, reactFiles.dataExtension, reactFiles.data, inventory);
+          }
         }
 
-        // Reserve committed glyph slots before exposing assets to consumers.
-        if (!previous || saved.size !== previous.size) await saveCodepoints(codepointsFile, saved);
-        for (const [extension, content] of Object.entries(result.assetsOut)) {
-          if (content !== undefined) {
-            await fs.writeFile(join(outputDir, `${name}.${extension}`), content);
-          }
+        if (reactComponent !== undefined && reactFiles) {
+          await writeReactComponent(reactComponent, reactFiles.component);
         }
+      } finally {
+        // Keep ownership of completed writes even if a later output fails.
+        if (JSON.stringify([...inventory]) !== originalInventory) await saveAssetInventory(inventoryPath, inventory);
       }
-
-      if (reactComponent !== undefined && reactFiles) await writeReactFiles(reactComponent, reactFiles);
-    });
+    }), 'Generated assets');
   } catch (error) {
     if (error instanceof Error) {
       throw new Error(`Font generation failed: ${error.message}`);

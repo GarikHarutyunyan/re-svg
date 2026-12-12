@@ -192,3 +192,114 @@ test('clears old output formats when the last icon is removed and settings chang
   await assert.rejects(readFile(output('html')), { code: 'ENOENT' });
   assert.equal(await readFile(unrelated, 'utf8'), 'other font');
 });
+
+test('empty generation preserves same-name user files and edited generated files', async t => {
+  const directory = await temporaryDirectory(t);
+  const inputDir = join(directory, 'icons');
+  const outputDir = join(directory, 'output');
+  const source = join(inputDir, 'check.svg');
+  const config = { inputDir, outputDir, name: 'app-icons', fontTypes: ['woff2'], assetTypes: ['json', 'html'] };
+  const output = (extension: string) => join(outputDir, `app-icons.${extension}`);
+  const appFiles = new Map([
+    ['ts', 'export const settings = { ownedBy: "the app" };'],
+    ['svg', '<svg xmlns="http://www.w3.org/2000/svg"><title>App logo</title></svg>'],
+    ['css', 'body { color: red; }']
+  ]);
+  await mkdir(inputDir);
+  await mkdir(outputDir);
+  await writeFile(source, svg);
+  for (const [extension, content] of appFiles) await writeFile(output(extension), content);
+  await generateIconFont(config);
+  appFiles.set('html', '<p>Edited by the app</p>');
+  await writeFile(output('html'), appFiles.get('html')!);
+
+  await unlink(source);
+  await generateIconFont({ ...config, fontTypes: ['ttf'], assetTypes: ['css'] });
+  for (const [extension, content] of appFiles) assert.equal(await readFile(output(extension), 'utf8'), content);
+  await assert.rejects(readFile(output('woff2')), { code: 'ENOENT' });
+  assert.deepEqual(JSON.parse(await readFile(output('json'), 'utf8')), {});
+});
+
+test('clears previously generated React data when React settings are removed', async t => {
+  const directory = await temporaryDirectory(t);
+  const inputDir = join(directory, 'icons');
+  const outputDir = join(directory, 'output');
+  const config = { inputDir, outputDir, name: 'app-icons', fontTypes: ['woff2'], assetTypes: ['json'] };
+  const source = join(inputDir, 'check.svg');
+  const tsComponent = join(directory, 'Icon.tsx');
+  const jsComponent = join(directory, 'Icon.jsx');
+  await mkdir(inputDir);
+  await writeFile(source, svg);
+  await generateIconFont({ ...config, reactComponent: tsComponent });
+  await generateIconFont({ ...config, reactComponent: jsComponent });
+  const wrapper = await readFile(tsComponent, 'utf8') + '// My edited component\n';
+  const jsWrapper = await readFile(jsComponent, 'utf8');
+  await writeFile(tsComponent, wrapper);
+  const historyPath = join(outputDir, 'app-icons.codepoints.json');
+  const history = await readFile(historyPath, 'utf8');
+
+  await unlink(source);
+  await generateIconFont(config);
+  const tsData = await readFile(join(outputDir, 'app-icons.icon-data.ts'), 'utf8');
+  const jsData = await readFile(join(outputDir, 'app-icons.icon-data.js'), 'utf8');
+  assert.match(tsData, /export const IconName = Object\.freeze\(\{\} as const\);/);
+  assert.match(jsData, /export const IconName = Object\.freeze\(\{\}\);/);
+  for (const data of [tsData, jsData]) assert.match(data, /export const codepoints = \{\};/);
+  assert.equal(await readFile(tsComponent, 'utf8'), wrapper);
+  assert.equal(await readFile(jsComponent, 'utf8'), jsWrapper);
+  assert.equal(await readFile(historyPath, 'utf8'), history);
+});
+
+test('clears marked React data from a pre-inventory build and keeps unmarked files', async t => {
+  const directory = await temporaryDirectory(t);
+  const inputDir = join(directory, 'icons');
+  const outputDir = join(directory, 'output');
+  const config = { inputDir, outputDir, name: 'app-icons', fontTypes: ['woff2'] };
+  const source = join(inputDir, 'check.svg');
+  const legacy = join(outputDir, 'app-icons.icon-data.ts');
+  const userFile = join(outputDir, 'app-icons.icon-data.js');
+  const userData = 'export const appData = {};\n';
+  await mkdir(inputDir);
+  await writeFile(source, svg);
+  await generateIconFont({ ...config, reactComponent: join(directory, 'Icon.tsx') });
+  await unlink(join(outputDir, 'app-icons.assets.json'));
+  await writeFile(userFile, userData);
+
+  await unlink(source);
+  await generateIconFont(config);
+  assert.match(await readFile(legacy, 'utf8'), /export const codepoints = \{\};/);
+  assert.equal(await readFile(userFile, 'utf8'), userData);
+});
+
+test('rejects an invalid inventory before writing output assets', async t => {
+  const directory = await temporaryDirectory(t);
+  const inputDir = join(directory, 'icons');
+  const outputDir = join(directory, 'output');
+  const config = { inputDir, outputDir, name: 'app-icons', fontTypes: ['woff2'] };
+  await mkdir(inputDir);
+  await mkdir(outputDir);
+  await writeFile(join(inputDir, 'check.svg'), svg);
+  await writeFile(join(outputDir, 'app-icons.assets.json'), '{"myApp":"settings"}');
+
+  await assert.rejects(generateIconFont(config), /Invalid generated asset inventory/);
+  assert.deepEqual(await readdir(outputDir), ['app-icons.assets.json']);
+});
+
+test('records each successful output even when generation fails later', async t => {
+  const directory = await temporaryDirectory(t);
+  const inputDir = join(directory, 'icons');
+  const outputDir = join(directory, 'output');
+  const config = { inputDir, outputDir, name: 'app-icons', fontTypes: ['woff2'], assetTypes: ['css'] };
+  const source = join(inputDir, 'check.svg');
+  const font = join(outputDir, 'app-icons.woff2');
+  await mkdir(inputDir);
+  await mkdir(join(outputDir, 'app-icons.css'), { recursive: true });
+  await writeFile(source, svg);
+
+  await assert.rejects(generateIconFont(config), /Font generation failed/);
+  assert.equal((await readFile(font)).toString('ascii', 0, 4), 'wOF2');
+  await unlink(source);
+  await generateIconFont(config);
+  await assert.rejects(readFile(font), { code: 'ENOENT' });
+  assert.deepEqual(await readdir(outputDir), ['app-icons.assets.json', 'app-icons.codepoints.json', 'app-icons.css']);
+});
