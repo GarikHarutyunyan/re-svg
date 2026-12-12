@@ -95,11 +95,11 @@ test('isolates a temporary font name from the configured legacy mapping', t => {
 
   run('--name', 'preview');
   assert.equal(existsSync(join(directory, 'slots.json')), false);
-  assert.deepEqual(JSON.parse(readFileSync(join(directory, 'generated/preview.codepoints.json'), 'utf8')), { check: 0xf101 });
+  assert.deepEqual(JSON.parse(readFileSync(join(directory, 'generated/.re-svg/preview/codepoints.json'), 'utf8')), { check: 0xf101 });
 
   run('--name', 'another-preview', '--codepoints-file', './preview-slots.json');
   assert.equal(existsSync(join(directory, 'preview-slots.json')), true);
-  assert.equal(existsSync(join(directory, 'generated/another-preview.codepoints.json')), false);
+  assert.equal(existsSync(join(directory, 'generated/.re-svg/another-preview/codepoints.json')), false);
 
   run();
   assert.deepEqual(JSON.parse(readFileSync(join(directory, 'slots.json'), 'utf8')), { check: 0xf103 });

@@ -1,6 +1,7 @@
 import type { AssetType, FontAssetType, OtherAssetType, RunnerOptions } from '@denysvuika/fantasticon';
+import { createHash } from 'node:crypto';
 import { promises as fs } from 'fs';
-import { extname, join, relative, toNamespacedPath } from 'path';
+import { extname, isAbsolute, join, relative, sep, toNamespacedPath } from 'path';
 import { assignCodepoints, readCodepoints, saveCodepoints, withCodepointLock } from './codepoints';
 import { readAssetInventory, readRecordedAsset, reconcileEmptyAsset, saveAssetInventory, writeGeneratedAsset } from './generated-assets';
 import { createReactFiles, isGeneratedReactData, renderReactIconData, writeReactComponent } from './react-files';
@@ -53,19 +54,34 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
     assetTypes = ['css', 'json', 'html'],
     fontsUrl = './',
     reactComponent,
-    reactComponentName = 'Icon',
-    codepointsFile = join(outputDir, `${name}.codepoints.json`)
+    reactComponentName = 'Icon'
   } = config;
 
   if (config.reactComponentName !== undefined && reactComponent === undefined) {
     throw new Error('reactComponentName requires a reactComponent path.');
   }
 
+  if (!name.trim() || /[\\/\0]/.test(name)) {
+    throw new Error('Font name must be a non-empty filename without path separators.');
+  }
+
   const manifest = join(outputDir, `${name}.json`);
-  const inventoryPath = join(outputDir, `${name}.assets.json`);
-  if (extname(codepointsFile).toLowerCase() !== '.json' || relative(codepointsFile, manifest) === '' ||
-      relative(codepointsFile, inventoryPath) === '') {
-    throw new Error('codepointsFile must be a separate .json file from the generated icon metadata and asset inventory.');
+  const stateRoot = join(outputDir, '.re-svg');
+  // Keep ordinary names readable and use a disjoint key for names that can alias a directory.
+  const portableName = /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/i.test(name)
+    && !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(name);
+  const stateName = portableName ? name : `~${createHash('sha256').update(name, 'utf16le').digest('hex')}`;
+  const stateDir = join(stateRoot, stateName);
+  const inventoryPath = join(stateDir, 'assets.json');
+  const defaultCodepointsFile = join(stateDir, 'codepoints.json');
+  const codepointsFile = config.codepointsFile ?? defaultCodepointsFile;
+  if (extname(codepointsFile).toLowerCase() !== '.json' || relative(codepointsFile, manifest) === '') {
+    throw new Error('codepointsFile must be a separate .json file from the generated icon metadata.');
+  }
+  const fromStateRoot = relative(stateRoot, codepointsFile);
+  if (!isAbsolute(fromStateRoot) && fromStateRoot !== '..' && !fromStateRoot.startsWith(`..${sep}`) &&
+      relative(defaultCodepointsFile, codepointsFile) !== '') {
+    throw new Error('Set a custom codepointsFile outside the reserved .re-svg directory.');
   }
 
   try {
