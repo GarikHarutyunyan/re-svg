@@ -1,3 +1,12 @@
+# v0.4.0
+
+- Configure generation in `re-svg.config.json`. Set input and output folders, font formats, and the generated React component’s path and name. CLI flags can override the saved settings for a run.
+- Preserve glyph codepoints across regeneration. Adding an icon leaves existing assignments intact, and removing one reserves its slot for restoration. Existing projects can import assignments from their generated JSON metadata when upgrading.
+- Keep each font’s saved mappings and cleanup inventory under `<outputDir>/.re-svg/`. Multiple icon sets can share an output folder. Use `codepointsFile` to keep mappings outside a folder that is cleaned between builds.
+- Removing the last SVG clears tracked generated icon data while preserving the editable React component and saved codepoints. Empty outputs keep the existing TypeScript and stylesheet import paths.
+
+Node.js 22 or newer is required. Font names are used as filename stems. Set `outputDir` to place files in a different folder.
+
 # v0.3.0
 
 - Added editable React icon components for React 18 and 19. Generate an `Icon.tsx` or `Icon.jsx` with `--react-component` or the Node API's `reactComponent` option.
