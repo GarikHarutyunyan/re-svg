@@ -1,6 +1,6 @@
 {
   "name": "re-svg-pack",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A CLI tool and library for generating icon fonts from SVG files.",
   "license": "MIT",
   "author": "Garik Harutyunyan",
