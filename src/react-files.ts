@@ -25,17 +25,21 @@ export function isGeneratedReactData(content: string, fontFamily: string, typesc
   }
 }
 
+export function reactIconName(id: string): string {
+  const words = id.match(/[\p{ID_Start}\p{Decimal_Number}]+/gu) ?? [];
+  const pascalCase = words.map(word => word.replace(/^./u, letter => letter.toUpperCase())).join('');
+  return /^\p{ID_Start}/u.test(pascalCase)
+    ? pascalCase
+    : `Icon${pascalCase || Array.from(id, char => char.codePointAt(0)!.toString(16)).join('_') || 'Empty'}`;
+}
+
 export function renderReactIconData(
   fontFamily: string, codepoints: Readonly<Record<string, number>>, typescript: boolean
 ): string {
   const iconNames = new Map<string, string>();
 
   for (const id of Object.keys(codepoints)) {
-    const words = id.match(/[\p{ID_Start}\p{Decimal_Number}]+/gu) ?? [];
-    const pascalCase = words.map(word => word.replace(/^./u, letter => letter.toUpperCase())).join('');
-    const key = /^\p{ID_Start}/u.test(pascalCase)
-      ? pascalCase
-      : `Icon${pascalCase || Array.from(id, char => char.codePointAt(0)!.toString(16)).join('_') || 'Empty'}`;
+    const key = reactIconName(id);
     const previous = iconNames.get(key);
 
     if (previous !== undefined) {

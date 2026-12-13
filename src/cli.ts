@@ -5,7 +5,6 @@ import { promises as fs } from 'fs';
 import { relative } from 'path';
 import { createInterface } from 'readline/promises';
 import { version } from '../package.json';
-import { startGallery } from './gallery-server';
 import { generateIconFont } from './index';
 import { configFilename, defaultFontName, defaultOutputDir, readProjectConfig } from './project-config';
 
@@ -91,6 +90,7 @@ async function main() {
     .description('Start a local icon gallery from the project config')
     .action(async (_options, command) => {
       const { config } = command.optsWithGlobals();
+      const { startGallery } = await import('./gallery-server.js');
       const url = await startGallery(config);
       console.log(`Re Svg gallery: ${url}`);
     });

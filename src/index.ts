@@ -1,7 +1,7 @@
 import type { AssetType, FontAssetType, OtherAssetType, RunnerOptions } from '@denysvuika/fantasticon';
-import { createHash } from 'node:crypto';
 import { promises as fs } from 'fs';
-import { extname, isAbsolute, join, relative, sep, toNamespacedPath } from 'path';
+import { join, toNamespacedPath } from 'path';
+import { fontPaths, recordGalleryState } from './font-state';
 import { assignCodepoints, readCodepoints, saveCodepoints, withCodepointLock } from './codepoints';
 import { readAssetInventory, readRecordedAsset, reconcileEmptyAsset, saveAssetInventory, writeGeneratedAsset } from './generated-assets';
 import { createReactFiles, isGeneratedReactData, renderReactIconData, writeReactComponent } from './react-files';
@@ -61,28 +61,7 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
     throw new Error('reactComponentName requires a reactComponent path.');
   }
 
-  if (!name.trim() || /[\\/\0]/.test(name)) {
-    throw new Error('Font name must be a non-empty filename without path separators.');
-  }
-
-  const manifest = join(outputDir, `${name}.json`);
-  const stateRoot = join(outputDir, '.re-svg');
-  // Keep ordinary names readable and use a disjoint key for names that can alias a directory.
-  const portableName = /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/i.test(name)
-    && !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(name);
-  const stateName = portableName ? name : `~${createHash('sha256').update(name, 'utf16le').digest('hex')}`;
-  const stateDir = join(stateRoot, stateName);
-  const inventoryPath = join(stateDir, 'assets.json');
-  const defaultCodepointsFile = join(stateDir, 'codepoints.json');
-  const codepointsFile = config.codepointsFile ?? defaultCodepointsFile;
-  if (extname(codepointsFile).toLowerCase() !== '.json' || relative(codepointsFile, manifest) === '') {
-    throw new Error('codepointsFile must be a separate .json file from the generated icon metadata.');
-  }
-  const fromStateRoot = relative(stateRoot, codepointsFile);
-  if (!isAbsolute(fromStateRoot) && fromStateRoot !== '..' && !fromStateRoot.startsWith(`..${sep}`) &&
-      relative(defaultCodepointsFile, codepointsFile) !== '') {
-    throw new Error('Set a custom codepointsFile outside the reserved .re-svg directory.');
-  }
+  const { manifest, inventoryPath, codepointsFile, galleryPath } = fontPaths(config);
 
   try {
     await fs.access(inputDir);
@@ -181,6 +160,7 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
         if (reactComponent !== undefined && reactFiles) {
           await writeReactComponent(reactComponent, reactFiles.component);
         }
+        await recordGalleryState(galleryPath, active, history);
       } finally {
         // Keep ownership of completed writes even if a later output fails.
         if (JSON.stringify([...inventory]) !== originalInventory) await saveAssetInventory(inventoryPath, inventory);

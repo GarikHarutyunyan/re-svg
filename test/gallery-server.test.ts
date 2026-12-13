@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { get } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,7 +15,7 @@ async function galleryFixture(t: TestContext) {
   let stopServer: (() => Promise<void>) | undefined;
   t.after(async () => {
     await stopServer?.();
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
   async function startDev(args: string[]): Promise<string> {
@@ -107,4 +107,102 @@ test('reports missing gallery config and invalid input directories before listen
   assert.ifError(missingInput.error);
   assert.equal(missingInput.status, 1);
   assert.match(missingInput.stderr, /SVG input folder does not exist/);
+});
+
+test('reviews and imports a renamed bulk SVG batch, then preserves its order across CLI generation', async t => {
+  const { directory, startDev } = await galleryFixture(t);
+  const input = join(directory, 'icons');
+  const output = join(directory, 'assets');
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
+  await mkdir(input);
+  await writeFile(join(directory, 're-svg.config.json'), JSON.stringify({
+    inputDir: 'icons', outputDir: 'assets', name: 'test-icons', fontTypes: ['woff2'], assetTypes: ['css', 'json'],
+    react: { componentPath: 'Icon.tsx' }
+  }));
+  await writeFile(join(input, 'base.svg'), svg);
+  const url = await startDev(['dev']);
+  const origin = new URL(url).origin;
+  const request = (path: string, uploads: unknown, source = origin) => fetch(new URL(path, url), {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: source },
+    body: JSON.stringify(uploads), signal: AbortSignal.timeout(10000)
+  });
+  const valid = [
+    { original: 'First.svg', name: 'arrow-left', svg },
+    { original: 'Second.svg', name: 'check', svg }
+  ];
+  const blocked = await request('/api/import', valid, 'http://example.invalid');
+  assert.equal(blocked.status, 403);
+  const review = await request('/api/review', [
+    ...valid, { original: 'picture.png', name: 'picture', svg },
+    { original: 'bad.svg', name: 'bad', svg: '<svg><path></svg>' },
+    { original: 'outside.svg', name: '../outside', svg },
+    { original: 'again.svg', name: 'base', svg },
+    { original: 'duplicate.svg', name: 'arrow_left', svg }
+  ]);
+  assert.equal(review.status, 200);
+  const rows = (await review.json()).rows as { filename: string; id: string; error?: string }[];
+  assert.equal(rows[0].filename, 'arrow-left.svg');
+  assert.equal(rows[1].id, 'check');
+  assert.deepEqual(rows.map(row => Boolean(row.error)), [true, false, true, true, true, true, true]);
+  assert.deepEqual(await readdir(input), ['base.svg']);
+
+  const imported = await request('/api/import', valid);
+  assert.equal(imported.status, 200, await imported.clone().text());
+  const { revision } = await imported.json();
+  assert.deepEqual(await readdir(input), ['arrow-left.svg', 'base.svg', 'check.svg']);
+  const bundle = await fetch(new URL(`/build/${revision}/gallery.js`, url));
+  assert.match(await bundle.text(), /arrow-left/);
+  assert.match(await readFile(join(directory, 'Icon.tsx'), 'utf8'), /export function Icon/);
+  const styles = await fetch(new URL(`/build/${revision}/gallery.css`, url));
+  assert.match(await styles.text(), /data:/);
+
+  const statePath = join(output, '.re-svg', 'test-icons', 'gallery.json');
+  const before = JSON.parse(await readFile(statePath, 'utf8'));
+  const competing = await request('/api/import', valid);
+  assert.equal(competing.status, 409);
+  await writeFile(join(input, 'newest.svg'), svg);
+  const build = spawnSync(process.execPath, [cli], { cwd: directory, encoding: 'utf8' });
+  assert.equal(build.status, 0, build.stderr);
+  const state = JSON.parse(await readFile(statePath, 'utf8'));
+  assert.equal(state.codepoints.check, before.codepoints.check);
+  assert.equal(state.batches.check, state.batches['arrow-left']);
+  assert.ok(state.batches.check > state.batches.base);
+  assert.ok(state.batches.newest > state.batches.check);
+});
+
+test('failed imports leave the last published gallery and SVG files intact', async t => {
+  const { directory, startDev } = await galleryFixture(t);
+  const input = join(directory, 'icons');
+  const output = join(directory, 'assets');
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
+  await mkdir(input);
+  await writeFile(join(input, 'base.svg'), svg);
+  await writeFile(join(directory, 're-svg.config.json'), JSON.stringify({
+    inputDir: 'icons', outputDir: 'assets', name: 'test-icons', fontTypes: ['woff2'], assetTypes: ['css', 'json'],
+    react: { componentPath: 'Icon.tsx' }
+  }));
+  const build = spawnSync(process.execPath, [cli], { cwd: directory, encoding: 'utf8' });
+  assert.equal(build.status, 0, build.stderr);
+  const url = await startDev(['dev']);
+  const getHtml = async () => (await fetch(url)).text();
+  const first = await getHtml();
+  const original = await readFile(join(output, 'test-icons.json'), 'utf8');
+  await writeFile(join(directory, 'Icon.tsx'), 'invalid React source !!!');
+  const submit = () => fetch(new URL('/api/import', url), {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: new URL(url).origin },
+    body: JSON.stringify([{ original: 'add.svg', name: 'add', svg }])
+  });
+  const failure = await submit();
+  assert.equal(failure.status, 500);
+  assert.deepEqual(await readdir(input), ['base.svg']);
+  assert.equal(await readFile(join(output, 'test-icons.json'), 'utf8'), original);
+  assert.equal(await getHtml(), first);
+
+  await writeFile(join(directory, 'Icon.tsx'), 'export const Icon = () => <span data-project-icon />;');
+  const retry = await submit();
+  assert.equal(retry.status, 200, await retry.clone().text());
+  const { revision } = await retry.json();
+  const bundle = await fetch(new URL(`/build/${revision}/gallery.js`, url));
+  assert.match(await bundle.text(), /data-project-icon/);
+  assert.deepEqual(await readdir(input), ['add.svg', 'base.svg']);
 });

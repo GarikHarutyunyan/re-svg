@@ -303,7 +303,7 @@ test('records each successful output even when generation fails later', async t 
   await generateIconFont(config);
   await assert.rejects(readFile(font), { code: 'ENOENT' });
   assert.deepEqual(await readdir(outputDir), ['.re-svg', 'app-icons.css']);
-  assert.deepEqual(await readdir(join(outputDir, '.re-svg', 'app-icons')), ['assets.json', 'codepoints.json']);
+  assert.deepEqual(await readdir(join(outputDir, '.re-svg', 'app-icons')), ['assets.json', 'codepoints.json', 'gallery.json']);
 });
 
 test('does not import or overwrite app-owned JSON when JSON output is disabled', async t => {

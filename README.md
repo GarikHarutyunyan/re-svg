@@ -203,7 +203,11 @@ The React option always generates CSS because the component needs it to load the
 
 ## Local icon gallery
 
-With `inputDir` set in `re-svg.config.json`, run `npx icon-gen dev` and open the URL it prints. The server listens on `127.0.0.1` and shows the configured font and folders. Use `npx icon-gen dev --config ./path/to/re-svg.config.json` to load a different config. Press Ctrl+C to stop the server.
+Install `react` and `react-dom`, set `inputDir` in `re-svg.config.json`, and run `npx icon-gen dev`. Open the printed loopback URL. Use `--config ./path/to/re-svg.config.json` to choose another config and Ctrl+C to stop the server.
+
+Click or keyboard-activate an icon to copy its `iconName`. Use **+** or drop up to 100 SVG files totaling 4 MB on the grid. Edit each proposed filename in the review dialog, then confirm to copy the files into the configured SVG folder and regenerate once. The gallery refreshes on success and shows the newest batch first. It uses the configured React wrapper when available.
+
+Use `"assetTypes": ["css", "json"]` when the gallery is your preview. Add `"html"` to also generate a static preview. If you upgraded a project that omits JSON metadata, run `npx icon-gen` once to populate the gallery. Restart the gallery to load changes made with the CLI or to apply config changes.
 
 ## Stable glyph mappings
 

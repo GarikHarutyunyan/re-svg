@@ -1,3 +1,9 @@
+# v0.5.0
+
+- Start the local React icon gallery with `npx icon-gen dev`. Click an icon to copy its name. The newest generated icons appear first.
+- Choose or drop multiple SVGs, review and edit each filename, and confirm the batch to regenerate once and refresh the grid.
+- The gallery works without the generated HTML preview. Keep `html` in `assetTypes` if you also use the static preview.
+
 # v0.4.0
 
 - Configure generation in `re-svg.config.json`. Set input and output folders, font formats, and the generated React component’s path and name. CLI flags can override the saved settings for a run.
