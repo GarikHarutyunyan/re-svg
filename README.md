@@ -201,6 +201,10 @@ await generateIconFont({
 
 The React option always generates CSS because the component needs it to load the font. For font-only generation, leave out the React option. The CLI and Node API can generate fonts in projects without React.
 
+## Local icon gallery
+
+With `inputDir` set in `re-svg.config.json`, run `npx icon-gen dev` and open the URL it prints. The server listens on `127.0.0.1` and shows the configured font and folders. Use `npx icon-gen dev --config ./path/to/re-svg.config.json` to load a different config. Press Ctrl+C to stop the server.
+
 ## Stable glyph mappings
 
 Each font keeps its saved codepoints and cleanup inventory under `<outputDir>/.re-svg/<font>/`, with a filesystem-safe directory name for the font. Keep the mapping between runs to preserve existing assignments, even when you change font formats or regenerate React data. Public assets keep their usual filenames, such as `<name>.json` and `<name>.woff2`.

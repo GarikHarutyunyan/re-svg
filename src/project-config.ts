@@ -3,6 +3,8 @@ import { dirname, resolve } from 'path';
 import type { IconFontConfig } from './index';
 
 export const configFilename = 're-svg.config.json';
+export const defaultFontName = 're-svg-icons';
+export const defaultOutputDir = './src/generated/icons';
 
 export async function readProjectConfig(filename?: string): Promise<Partial<IconFontConfig> | undefined> {
   const path = resolve(filename ?? configFilename);

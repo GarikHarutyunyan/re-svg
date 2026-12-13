@@ -5,8 +5,9 @@ import { promises as fs } from 'fs';
 import { relative } from 'path';
 import { createInterface } from 'readline/promises';
 import { version } from '../package.json';
+import { startGallery } from './gallery-server';
 import { generateIconFont } from './index';
-import { configFilename, readProjectConfig } from './project-config';
+import { configFilename, defaultFontName, defaultOutputDir, readProjectConfig } from './project-config';
 
 async function main() {
   program
@@ -42,8 +43,8 @@ async function main() {
         if (inputDir === undefined) throw new Error('An SVG input folder is required.');
       }
 
-      const configuredOutput = saved?.outputDir ?? './src/generated/icons';
-      const configuredName = saved?.name ?? 're-svg-icons';
+      const configuredOutput = saved?.outputDir ?? defaultOutputDir;
+      const configuredName = saved?.name ?? defaultFontName;
       const outputDir = options.output ?? configuredOutput;
       const name = options.name ?? configuredName;
       if (saved?.reactComponent && options.reactComponent === undefined &&
@@ -84,6 +85,14 @@ async function main() {
           if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
         }
       }
+    });
+
+  program.command('dev')
+    .description('Start a local icon gallery from the project config')
+    .action(async (_options, command) => {
+      const { config } = command.optsWithGlobals();
+      const url = await startGallery(config);
+      console.log(`Re Svg gallery: ${url}`);
     });
 
   await program.parseAsync(process.argv);
