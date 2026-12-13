@@ -116,10 +116,16 @@ test('reviews and imports a renamed bulk SVG batch, then preserves its order acr
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
   await mkdir(input);
   await writeFile(join(directory, 're-svg.config.json'), JSON.stringify({
-    inputDir: 'icons', outputDir: 'assets', name: 'test-icons', fontTypes: ['woff2'], assetTypes: ['css', 'json'],
+    inputDir: 'icons', outputDir: 'assets', name: 'test-icons', fontTypes: ['woff2', 'svg'], assetTypes: ['css', 'json'],
     react: { componentPath: 'Icon.tsx' }
   }));
   await writeFile(join(input, 'base.svg'), svg);
+  const initial = spawnSync(process.execPath, [cli], { cwd: directory, encoding: 'utf8' });
+  assert.equal(initial.status, 0, initial.stderr);
+  const svgFont = join(output, 'test-icons.svg');
+  const baseGlyph = /<glyph glyph-name="base"[^>]*>/;
+  const originalGlyph = (await readFile(svgFont, 'utf8')).match(baseGlyph)?.[0];
+  assert.ok(originalGlyph);
   const url = await startDev(['dev']);
   const origin = new URL(url).origin;
   const request = (path: string, uploads: unknown, source = origin) => fetch(new URL(path, url), {
@@ -128,7 +134,10 @@ test('reviews and imports a renamed bulk SVG batch, then preserves its order acr
   });
   const valid = [
     { original: 'First.svg', name: 'arrow-left', svg },
-    { original: 'Second.svg', name: 'check', svg }
+    {
+      original: 'Second.svg', name: 'check',
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><path d="M100 100h440v440H100z"/></svg>'
+    }
   ];
   const blocked = await request('/api/import', valid, 'http://example.invalid');
   assert.equal(blocked.status, 403);
@@ -149,6 +158,7 @@ test('reviews and imports a renamed bulk SVG batch, then preserves its order acr
   const imported = await request('/api/import', valid);
   assert.equal(imported.status, 200, await imported.clone().text());
   const { revision } = await imported.json();
+  assert.equal((await readFile(svgFont, 'utf8')).match(baseGlyph)?.[0], originalGlyph);
   assert.deepEqual(await readdir(input), ['arrow-left.svg', 'base.svg', 'check.svg']);
   const bundle = await fetch(new URL(`/build/${revision}/gallery.js`, url));
   assert.match(await bundle.text(), /arrow-left/);

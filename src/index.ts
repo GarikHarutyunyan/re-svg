@@ -138,6 +138,8 @@ export async function generateIconFont(config: IconFontConfig): Promise<void> {
             ...options,
             fontTypes: fontTypes as FontAssetType[],
             assetTypes: requestedAssets,
+            // Keep existing glyphs at the same scale when SVGs use different viewBox sizes.
+            normalize: true,
             codepoints: active
           } as RunnerOptions);
           if (Object.keys(result.assetsIn).length !== Object.keys(active).length ||
