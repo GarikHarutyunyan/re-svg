@@ -5,11 +5,10 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import { relative, resolve } from 'node:path';
 import { replaceFile } from './atomic-file';
-import { buildGallery, type GalleryBuild } from './gallery-build';
+import { buildGallery, type GalleryBuild, type GalleryConfig } from './gallery-build';
 import { importUploads, reviewUploads, type Upload } from './gallery-import';
 import { galleryStyle } from './gallery-style';
-import type { IconFontConfig } from './index';
-import { configFilename, defaultFontName, defaultOutputDir, parseProjectConfig, readProjectConfig } from './project-config';
+import { configFilename, defaultFontName, defaultOutputDir, parseProjectConfig, readProjectConfig, type ProjectConfig } from './project-config';
 
 const host = '127.0.0.1';
 const maxBody = 8 * 1024 * 1024;
@@ -50,7 +49,7 @@ async function readUploads(request: IncomingMessage): Promise<Upload[] | undefin
   return input;
 }
 
-async function galleryConfig(saved: Partial<IconFontConfig> | undefined, filename: string): Promise<IconFontConfig> {
+async function galleryConfig(saved: ProjectConfig | undefined, filename: string): Promise<GalleryConfig> {
   if (!saved?.inputDir) throw new Error(`Set inputDir in ${filename} before running icon-gen dev.`);
   const input = await stat(saved.inputDir).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error;
@@ -151,7 +150,7 @@ export async function startGallery(configPath?: string): Promise<string> {
           const conflict = () => json(response, 409, { error: 'The config changed on disk. Reload Config to load the current file.' });
           if (await changed()) return conflict();
 
-          let nextConfig: IconFontConfig;
+          let nextConfig: GalleryConfig;
           let build: GalleryBuild;
           try {
             nextConfig = await galleryConfig(parseProjectConfig(contents, filename), filename);

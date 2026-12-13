@@ -223,7 +223,7 @@ test('saves the selected config file and applies its settings to the running gal
   const filename = join(settings, 'custom.json');
   const defaultFile = join(directory, 're-svg.config.json');
   const initial = '{"inputDir":"icons","outputDir":"assets","name":"old-icons"}\n';
-  const updated = '{\n  "inputDir": "new-icons",\n  "outputDir": "new-assets",\n  "name": "new-font",\n  "fontTypes": ["woff2"],\n  "assetTypes": ["css", "json"]\n}\n';
+  const updated = '{\n  "inputDir": "new-icons",\n  "outputDir": "new-assets",\n  "name": "new-font",\n  "fontTypes": ["woff2"],\n  "assetTypes": ["css", "json"],\n  "gallery": {"copyOnClick": "component"}\n}\n';
   await mkdir(join(settings, 'icons'), { recursive: true });
   await mkdir(join(settings, 'new-icons'));
   await writeFile(filename, initial);
@@ -249,6 +249,7 @@ test('saves the selected config file and applies its settings to the running gal
   assert.equal((await save('{')).status, 400);
   assert.equal((await save('{"inputDir":"missing"}')).status, 400);
   assert.equal((await save('{"inputDir":"icons","unknown":true}')).status, 400);
+  assert.equal((await save('{"inputDir":"icons","gallery":{"copyOnClick":"invalid"}}')).status, 400);
   assert.equal(await readFile(filename, 'utf8'), initial);
 
   const saved = await save(updated);
@@ -260,6 +261,9 @@ test('saves the selected config file and applies its settings to the running gal
   assert.equal(await readFile(defaultFile, 'utf8'), '{}');
   const html = await (await fetch(url)).text();
   assert.match(html, /new-font/);
+  const script = html.match(/<script type="module" src="([^"]+)"/)?.[1];
+  assert.ok(script);
+  assert.match(await (await fetch(new URL(script, url))).text(), /copyMode\s*:\s*"component"/);
   assert.ok(html.includes(join('settings', 'new-assets')));
   assert.equal(await readFile(join(settings, 'new-assets', 'new-font.json'), 'utf8').catch(error => error.code), 'ENOENT');
 

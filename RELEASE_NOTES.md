@@ -1,6 +1,6 @@
 # v0.5.0
 
-- Start the local React icon gallery with `npx icon-gen dev`. Click an icon to copy its name. The newest generated icons appear first.
+- Start the local React icon gallery with `npx icon-gen dev`. Choose whether clicking an icon copies its name, its IconName reference, or a JSX snippet. The newest generated icons appear first.
 - Choose or drop multiple SVGs, review and edit each filename, and confirm the batch to regenerate once and refresh the grid.
 - Normalize glyphs from SVGs with different viewBox sizes so a larger SVG does not shrink existing icons.
 - Edit and save project settings in the gallery's Config tab. The tab uses the config file selected with --config.

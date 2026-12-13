@@ -6,6 +6,11 @@ import { build } from 'esbuild';
 import { readCodepoints } from './codepoints';
 import { fontPaths, readGalleryState } from './font-state';
 import type { IconFontConfig } from './index';
+import type { GalleryOptions } from './project-config';
+
+export interface GalleryConfig extends IconFontConfig {
+  gallery?: GalleryOptions;
+}
 
 export interface GalleryBuild {
   revision: string;
@@ -18,7 +23,7 @@ async function present(path: string): Promise<boolean> {
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; return false; }
 }
 
-export async function buildGallery(config: IconFontConfig): Promise<GalleryBuild> {
+export async function buildGallery(config: GalleryConfig): Promise<GalleryBuild> {
   const paths = fontPaths(config);
   const name = config.name ?? 're-svg-icons';
   const state = await readGalleryState(paths.galleryPath) ?? {
@@ -38,7 +43,8 @@ export async function buildGallery(config: IconFontConfig): Promise<GalleryBuild
   const cssPath = resolve(config.outputDir, `${name}.css`);
   const hasCss = await present(cssPath);
   const component = hasCss && config.reactComponent && await present(config.reactComponent) ? config.reactComponent : undefined;
-  const props = JSON.stringify({ font: name, state });
+  const componentName = config.reactComponentName ?? 'Icon';
+  const props = JSON.stringify({ font: name, state, componentName, copyMode: config.gallery?.copyOnClick ?? 'name' });
   const file = (path: string) => JSON.stringify(path.split('\\').join('/'));
   const fontFiles: string[] = [];
   for (const format of ['woff2', 'woff', 'ttf', 'eot', 'svg']) {
@@ -52,7 +58,7 @@ export async function buildGallery(config: IconFontConfig): Promise<GalleryBuild
       `import { mountGallery } from ${file(join(__dirname, 'gallery-client.js'))};`,
       component ? `import * as project from ${file(component)};` : '',
       hasCss ? `import ${file(cssPath)};` : 'import "re-svg-gallery-font";',
-      `mountGallery({ ...${props}${component ? `, ProjectIcon: project[${JSON.stringify(config.reactComponentName ?? 'Icon')}]` : ''} });`
+      `mountGallery({ ...${props}${component ? `, ProjectIcon: project[${JSON.stringify(componentName)}], projectIconNames: project["IconName"]` : ''} });`
     ].join('\n'), resolveDir: process.cwd() },
     bundle: true,
     write: false,

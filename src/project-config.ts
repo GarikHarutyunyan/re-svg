@@ -1,12 +1,21 @@
 import { promises as fs } from 'fs';
 import { dirname, resolve } from 'path';
+import { copyModes, type GalleryCopyMode } from './gallery-copy';
 import type { IconFontConfig } from './index';
 
 export const configFilename = 're-svg.config.json';
 export const defaultFontName = 're-svg-icons';
 export const defaultOutputDir = './src/generated/icons';
 
-export async function readProjectConfig(filename?: string): Promise<Partial<IconFontConfig> | undefined> {
+export interface GalleryOptions {
+  copyOnClick?: GalleryCopyMode;
+}
+
+export interface ProjectConfig extends Partial<IconFontConfig> {
+  gallery?: GalleryOptions;
+}
+
+export async function readProjectConfig(filename?: string): Promise<ProjectConfig | undefined> {
   const path = resolve(filename ?? configFilename);
   let text: string;
   try {
@@ -19,12 +28,12 @@ export async function readProjectConfig(filename?: string): Promise<Partial<Icon
   return parseProjectConfig(text, path);
 }
 
-export function parseProjectConfig(text: string, path: string): Partial<IconFontConfig> {
+export function parseProjectConfig(text: string, path: string): ProjectConfig {
   try {
     const value: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected a JSON object.');
-    const config: Partial<IconFontConfig> = {};
-    const { react, ...settings } = value as Record<string, unknown>;
+    const config: ProjectConfig = {};
+    const { react, gallery, ...settings } = value as Record<string, unknown>;
     for (const [key, entry] of Object.entries(settings)) {
       switch (key) {
         case 'inputDir':
@@ -68,6 +77,18 @@ export function parseProjectConfig(text: string, path: string): Partial<IconFont
           default:
             throw new Error(`Unknown setting "react.${key}".`);
         }
+      }
+    }
+    if (gallery !== undefined) {
+      if (!gallery || typeof gallery !== 'object' || Array.isArray(gallery)) {
+        throw new Error('gallery must be a JSON object.');
+      }
+      config.gallery = {};
+      for (const [key, entry] of Object.entries(gallery)) {
+        if (key !== 'copyOnClick') throw new Error(`Unknown setting "gallery.${key}".`);
+        const mode = copyModes.find(value => value === entry);
+        if (!mode) throw new Error(`gallery.copyOnClick must be one of: ${copyModes.join(', ')}.`);
+        config.gallery.copyOnClick = mode;
       }
     }
     return config;

@@ -1,4 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { copyModes, type GalleryCopyMode } from '../gallery-copy';
+
+const copyModeLabels: Record<GalleryCopyMode, string> = {
+  name: 'Raw icon name',
+  constant: 'IconName reference',
+  component: 'React component snippet'
+};
 
 interface ConfigFile {
   path: string;
@@ -67,22 +74,51 @@ export function ConfigEditor() {
     }
   }
 
+  let draft: Record<string, unknown> | undefined;
+  try {
+    const value: unknown = JSON.parse(contents.replace(/^\uFEFF/, ''));
+    if (value && typeof value === 'object' && !Array.isArray(value)) draft = value as Record<string, unknown>;
+  } catch {
+    // Leave the JSON editable while a draft is incomplete.
+  }
+  const gallery = draft?.gallery;
+  const galleryDraft = gallery && typeof gallery === 'object' && !Array.isArray(gallery)
+    ? gallery as Record<string, unknown>
+    : undefined;
+  const copyMode = galleryDraft?.copyOnClick ?? 'name';
+  const canSetCopyMode = draft !== undefined && (gallery === undefined || galleryDraft !== undefined);
+
+  function updateContents(next: string) {
+    setContents(next);
+    setStatus('');
+  }
+
   const busy = loading || saving;
   return (
     <section className="config-editor" aria-labelledby="config-heading">
       <h2 id="config-heading">Project config</h2>
       {file && <p className="config-path"><code>{file.path}</code></p>}
       <form onSubmit={event => void save(event)}>
+        <label htmlFor="copy-on-click">Copy on click</label>
+        <select
+          id="copy-on-click"
+          value={copyModes.find(mode => mode === copyMode) ?? ''}
+          disabled={busy || !canSetCopyMode}
+          onChange={event => {
+            const copyOnClick = event.currentTarget.value;
+            updateContents(JSON.stringify({ ...draft, gallery: { ...galleryDraft, copyOnClick } }, null, 2) + '\n');
+          }}
+        >
+          <option value="" disabled>Choose a copy format</option>
+          {copyModes.map(mode => <option key={mode} value={mode}>{copyModeLabels[mode]}</option>)}
+        </select>
         <label htmlFor="config-contents">Config JSON</label>
         <textarea
           id="config-contents"
           value={contents}
           spellCheck={false}
           disabled={!file || busy}
-          onChange={event => {
-            setContents(event.currentTarget.value);
-            setStatus('');
-          }}
+          onChange={event => updateContents(event.currentTarget.value)}
         />
         {error && <p role="alert" className="form-error">{error}</p>}
         <p className="config-status" role="status">{loading ? 'Loading config…' : status}</p>

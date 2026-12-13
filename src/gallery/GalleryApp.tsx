@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentType, type DragEvent } from 'react';
 import { IconGrid } from './IconGrid';
 import { UploadDialog } from './UploadDialog';
+import { galleryCopyText, type GalleryCopyMode } from '../gallery-copy';
 import { Icon as FontIcon } from '../react';
 import type { Upload, UploadReview } from '../gallery-import';
 import type { GalleryState } from '../font-state';
@@ -10,6 +11,9 @@ export interface GalleryProps {
   font: string;
   state: GalleryState;
   ProjectIcon?: ProjectIcon;
+  componentName: string;
+  copyMode: GalleryCopyMode;
+  projectIconNames?: Readonly<Record<string, string>>;
 }
 interface ImportResponse {
   rows?: UploadReview[];
@@ -49,7 +53,7 @@ async function refresh(revision: string) {
   }
 }
 
-export function GalleryApp({ font, state, ProjectIcon }: GalleryProps) {
+export function GalleryApp({ font, state, ProjectIcon, componentName, copyMode, projectIconNames }: GalleryProps) {
   const picker = useRef<HTMLInputElement>(null);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [review, setReview] = useState<UploadReview[]>([]);
@@ -121,8 +125,9 @@ export function GalleryApp({ font, state, ProjectIcon }: GalleryProps) {
 
   async function copy(id: string) {
     try {
-      await navigator.clipboard.writeText(id);
-      setFeedback(`Copied ${id}`);
+      const text = galleryCopyText(id, copyMode, projectIconNames, ProjectIcon ? componentName : undefined);
+      await navigator.clipboard.writeText(text);
+      setFeedback(`Copied ${text}`);
     } catch {
       setFeedback(`Could not copy ${id}`);
     }

@@ -9,9 +9,10 @@ h2 { font-size: 1.2rem; margin: 0; }
 .gallery-nav a { color: #475569; text-decoration: none; padding: .5rem .85rem; border-bottom: 2px solid transparent; }
 .gallery-nav a:hover { color: #125951; }
 .gallery-nav a[aria-current="page"] { color: #125951; border-bottom-color: #197269; font-weight: 600; }
-.gallery-nav a:focus-visible, .config-editor textarea:focus-visible { outline: 2px solid #197269; outline-offset: 2px; }
+.gallery-nav a:focus-visible, .config-editor select:focus-visible, .config-editor textarea:focus-visible { outline: 2px solid #197269; outline-offset: 2px; }
 .config-path { margin: .4rem 0 1.25rem; color: #475569; overflow-wrap: anywhere; }
 .config-editor label { display: block; margin: 1rem 0 .4rem; font-weight: 600; }
+.config-editor select { font: inherit; max-width: 100%; padding: .4rem .6rem; border: 1px solid #cbd5df; border-radius: .4rem; color: inherit; background: #fff; }
 .config-editor textarea { display: block; width: 100%; min-height: 21rem; resize: vertical; padding: .85rem; border: 1px solid #cbd5df; border-radius: .5rem; color: inherit; background: #fff; font: 14px/1.55 ui-monospace, monospace; }
 .config-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
 .config-status { min-height: 1.5em; margin: .5rem 0; color: #125951; }
