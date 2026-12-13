@@ -4,7 +4,7 @@ This is a living document for Re Svg. Add project-wide coding decisions here so 
 
 ## TypeScript
 
-- Write repository source, tests, and tooling scripts in TypeScript with a .ts extension. Use the existing compiler to run developer tooling on supported Node versions.
+- Write repository source, tests, and tooling scripts in TypeScript. Use `.tsx` for files containing JSX and `.ts` for other TypeScript files. Use the existing compiler to run developer tooling on supported Node versions.
 - Keep compiled tests and tooling in the ignored dist/test-runtime directory. Commit the TypeScript source.
 
 ## Before opening or updating a pull request

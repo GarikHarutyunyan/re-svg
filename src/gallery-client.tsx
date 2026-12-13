@@ -1,4 +1,4 @@
-import { createElement as h, useEffect, useRef, useState, type ComponentType, type DragEvent, type SyntheticEvent } from 'react';
+import { useEffect, useRef, useState, type ComponentType, type DragEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Icon as FontIcon } from './react';
 import type { Upload, UploadReview } from './gallery-import';
@@ -132,95 +132,110 @@ function Gallery({ font, state, ProjectIcon }: GalleryProps) {
     }
   }
 
-  const rows = uploads.map((upload, index) => {
-    const validation = review[index];
-    const inputId = `filename-${index}`;
-    return h('div', { className: 'import-row', key: `${index}:${upload.original}` },
-      h('label', { htmlFor: inputId }, upload.original),
-      h('div', { className: 'filename-control' },
-        h('input', {
-          id: inputId,
-          disabled: busy,
-          value: upload.name,
-          onChange: event => {
-            const name = event.currentTarget.value;
-            update(uploads.map((item, i) => i === index ? { ...item, name } : item));
-          }
-        }),
-        h('span', null, '.svg')
-      ),
-      h('div', { className: 'row-status' },
-        validation?.error ? h('span', { role: 'alert' }, validation.error) : h('code', null, validation?.id)
-      ),
-      h('button', {
-        type: 'button',
-        disabled: busy,
-        onClick: () => update(uploads.filter((_, i) => i !== index)),
-        'aria-label': `Remove ${upload.original}`
-      }, 'Remove')
-    );
-  });
-
-  return h('section', {
-    'aria-label': 'Generated icons',
-    className: dragging ? 'gallery is-dragging' : 'gallery',
-    onDragOver: (event: DragEvent<HTMLElement>) => {
-      if (!uploads.length && event.dataTransfer.types.includes('Files')) {
-        event.preventDefault();
-        setDragging(true);
-      }
-    },
-    onDragLeave: (event: DragEvent<HTMLElement>) => {
-      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
-    },
-    onDrop: drop
-  },
-    h('div', { className: 'gallery-toolbar' },
-      h('h2', null, 'Icons'),
-      h('p', { 'aria-live': 'polite' }, feedback || `${icons.length} ${icons.length === 1 ? 'icon' : 'icons'}`)
-    ),
-    h('input', {
-      ref: picker, type: 'file', accept: '.svg,image/svg+xml', multiple: true, hidden: true,
-      onChange: event => {
-        const selected = event.currentTarget.files;
-        if (selected) void select(selected);
-        event.currentTarget.value = '';
-      }
-    }),
-    h('div', { className: 'icon-grid' },
-      h('button', {
-        className: 'icon-tile add-tile', type: 'button', 'aria-label': 'Add SVG icons',
-        onClick: () => picker.current?.click()
-      }, h('span', { className: 'glyph', 'aria-hidden': true }, '+'), h('span', null, 'Add SVGs')),
-      icons.map(id => h('button', {
-        className: 'icon-tile', key: id, type: 'button', onClick: () => void copy(id), title: `Copy ${id}`
-      },
-        h('span', { className: 'glyph', 'aria-hidden': true },
-          ProjectIcon ? h(ProjectIcon, { iconName: id, 'aria-hidden': true })
-            : h(FontIcon, { iconName: id, codepoints: state.codepoints, fontFamily: font })
-        ),
-        h('span', null, id)
-      ))
-    ),
-    h('dialog', {
-      ref: dialog, className: 'import-dialog', 'aria-labelledby': 'import-title',
-      onCancel: (event: SyntheticEvent<HTMLDialogElement>) => {
-        event.preventDefault();
-        if (!busy) update([]);
-      }
-    },
-      h('h2', { id: 'import-title' }, 'Review SVG filenames'),
-      h('div', { className: 'import-rows' }, rows),
-      error && h('p', { role: 'alert', className: 'form-error' }, error),
-      h('footer', null,
-        h('button', { type: 'button', disabled: busy, onClick: () => update([]) }, 'Cancel'),
-        h('button', {
-          type: 'button', className: 'confirm',
-          disabled: busy || !uploads.length || review.length !== uploads.length || review.some(row => row.error),
-          onClick: () => void confirm()
-        }, busy ? 'Generating…' : 'Import SVGs')
-      )
-    )
+  return (
+    <section
+      aria-label="Generated icons"
+      className={dragging ? 'gallery is-dragging' : 'gallery'}
+      onDragOver={event => {
+        if (!uploads.length && event.dataTransfer.types.includes('Files')) {
+          event.preventDefault();
+          setDragging(true);
+        }
+      }}
+      onDragLeave={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={drop}
+    >
+      <div className="gallery-toolbar">
+        <h2>Icons</h2>
+        <p aria-live="polite">{feedback || `${icons.length} ${icons.length === 1 ? 'icon' : 'icons'}`}</p>
+      </div>
+      <input
+        ref={picker}
+        type="file"
+        accept=".svg,image/svg+xml"
+        multiple
+        hidden
+        onChange={event => {
+          const selected = event.currentTarget.files;
+          if (selected) void select(selected);
+          event.currentTarget.value = '';
+        }}
+      />
+      <div className="icon-grid">
+        <button className="icon-tile add-tile" type="button" aria-label="Add SVG icons" onClick={() => picker.current?.click()}>
+          <span className="glyph" aria-hidden="true">+</span>
+          <span>Add SVGs</span>
+        </button>
+        {icons.map(id => (
+          <button className="icon-tile" key={id} type="button" onClick={() => void copy(id)} title={`Copy ${id}`}>
+            <span className="glyph" aria-hidden="true">
+              {ProjectIcon ? <ProjectIcon iconName={id} aria-hidden />
+                : <FontIcon iconName={id} codepoints={state.codepoints} fontFamily={font} />}
+            </span>
+            <span>{id}</span>
+          </button>
+        ))}
+      </div>
+      <dialog
+        ref={dialog}
+        className="import-dialog"
+        aria-labelledby="import-title"
+        onCancel={event => {
+          event.preventDefault();
+          if (!busy) update([]);
+        }}
+      >
+        <h2 id="import-title">Review SVG filenames</h2>
+        <div className="import-rows">
+          {uploads.map((upload, index) => {
+            const validation = review[index];
+            const inputId = `filename-${index}`;
+            return (
+              <div className="import-row" key={`${index}:${upload.original}`}>
+                <label htmlFor={inputId}>{upload.original}</label>
+                <div className="filename-control">
+                  <input
+                    id={inputId}
+                    disabled={busy}
+                    value={upload.name}
+                    onChange={event => {
+                      const name = event.currentTarget.value;
+                      update(uploads.map((item, i) => i === index ? { ...item, name } : item));
+                    }}
+                  />
+                  <span>.svg</span>
+                </div>
+                <div className="row-status">
+                  {validation?.error ? <span role="alert">{validation.error}</span> : <code>{validation?.id}</code>}
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => update(uploads.filter((_, i) => i !== index))}
+                  aria-label={`Remove ${upload.original}`}
+                >
+                  Remove
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        {error && <p role="alert" className="form-error">{error}</p>}
+        <footer>
+          <button type="button" disabled={busy} onClick={() => update([])}>Cancel</button>
+          <button
+            type="button"
+            className="confirm"
+            disabled={busy || !uploads.length || review.length !== uploads.length || review.some(row => row.error)}
+            onClick={() => void confirm()}
+          >
+            {busy ? 'Generating…' : 'Import SVGs'}
+          </button>
+        </footer>
+      </dialog>
+    </section>
   );
 }
 
@@ -229,5 +244,5 @@ export function mountGallery(props: GalleryProps): void {
   mount.unmountGallery?.();
   const root = createRoot(mount);
   mount.unmountGallery = () => root.unmount();
-  root.render(h(Gallery, props));
+  root.render(<Gallery {...props} />);
 }
