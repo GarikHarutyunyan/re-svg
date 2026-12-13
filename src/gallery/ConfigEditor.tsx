@@ -13,15 +13,15 @@ interface ConfigFile {
   version: string;
 }
 
-async function configResponse(response: Response): Promise<ConfigFile> {
+const configResponse = async (response: Response): Promise<ConfigFile> => {
   if (!response.ok) {
     const result = await response.json() as { error?: string };
     throw new Error(result.error ?? 'The configuration request failed.');
   }
   return response.json() as Promise<ConfigFile>;
-}
+};
 
-export function ConfigEditor() {
+export const ConfigEditor = () => {
   const [file, setFile] = useState<ConfigFile>();
   const [contents, setContents] = useState('');
   const [loading, setLoading] = useState(true);
@@ -51,7 +51,7 @@ export function ConfigEditor() {
     return () => abort.abort();
   }, [reload]);
 
-  async function save(event: FormEvent<HTMLFormElement>) {
+  const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!file || loading || saving || contents === file.contents) return;
     setSaving(true);
@@ -72,7 +72,7 @@ export function ConfigEditor() {
     } finally {
       setSaving(false);
     }
-  }
+  };
 
   let draft: Record<string, unknown> | undefined;
   try {
@@ -88,10 +88,10 @@ export function ConfigEditor() {
   const copyMode = galleryDraft?.copyOnClick ?? 'name';
   const canSetCopyMode = draft !== undefined && (gallery === undefined || galleryDraft !== undefined);
 
-  function updateContents(next: string) {
+  const updateContents = (next: string) => {
     setContents(next);
     setStatus('');
-  }
+  };
 
   const busy = loading || saving;
   return (
@@ -131,4 +131,4 @@ export function ConfigEditor() {
       </form>
     </section>
   );
-}
+};

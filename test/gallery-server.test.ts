@@ -162,7 +162,7 @@ test('reviews and imports a renamed bulk SVG batch, then preserves its order acr
   assert.deepEqual(await readdir(input), ['arrow-left.svg', 'base.svg', 'check.svg']);
   const bundle = await fetch(new URL(`/build/${revision}/gallery.js`, url));
   assert.match(await bundle.text(), /arrow-left/);
-  assert.match(await readFile(join(directory, 'Icon.tsx'), 'utf8'), /export function Icon/);
+  assert.match(await readFile(join(directory, 'Icon.tsx'), 'utf8'), /export const Icon = /);
   const styles = await fetch(new URL(`/build/${revision}/gallery.css`, url));
   assert.match(await styles.text(), /data:/);
 

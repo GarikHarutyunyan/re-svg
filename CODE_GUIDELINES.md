@@ -7,6 +7,11 @@ This is a living document for Re Svg. Add project-wide coding decisions here so 
 - Write repository source, tests, and tooling scripts in TypeScript. Use `.tsx` for files containing JSX. Use the existing compiler to run developer tooling on supported Node versions.
 - Keep compiled tests and tooling in the ignored dist/test-runtime directory. Commit the TypeScript source.
 
+## React
+
+- Define React components, hooks, and named functions in React source with `const` and arrow syntax. Use `export const` for named exports.
+- Use the same declaration style in generated React components. Write inline callbacks as arrow functions.
+
 ## Before opening or updating a pull request
 
 - Review the complete diff against its target branch before opening a PR. Repeat the review after addressing feedback, including earlier commits in the PR.

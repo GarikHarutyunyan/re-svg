@@ -13,6 +13,7 @@ test('uses relative imports and typed names for a TypeScript component', () => {
   assert.equal(result.dataPath, join('src/generated', 'app-icons.icon-data.ts'));
   assert.match(result.data, /"ArrowLeft": "arrow-left"/);
   assert.match(result.data, /as const/);
+  assert.match(result.component, /export const Icon = \(props: IconProps\): React\.ReactElement => \{/);
   assert.ok(result.component.includes('../../generated/app-icons.css'));
   assert.ok(result.component.includes('../../generated/app-icons.icon-data.js'));
 });
@@ -22,6 +23,7 @@ test('uses JavaScript data for JSX components', () => {
   assert.equal(result.dataPath, join('src/generated', 'app-icons.icon-data.js'));
   assert.doesNotMatch(result.data, /as const/);
   assert.doesNotMatch(result.component, /interface IconProps/);
+  assert.match(result.component, /export const Icon = \(props\) => \{/);
 });
 
 test('rejects paths without a supported React extension', () => {

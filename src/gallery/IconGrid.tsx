@@ -7,7 +7,7 @@ interface IconGridProps {
   renderIcon: (id: string) => ReactNode;
 }
 
-export function IconGrid({ icons, onAdd, onCopy, renderIcon }: IconGridProps) {
+export const IconGrid = ({ icons, onAdd, onCopy, renderIcon }: IconGridProps) => {
   return (
     <div className="icon-grid">
       <button className="icon-tile add-tile" type="button" aria-label="Add SVG icons" onClick={onAdd}>
@@ -22,4 +22,4 @@ export function IconGrid({ icons, onAdd, onCopy, renderIcon }: IconGridProps) {
       ))}
     </div>
   );
-}
+};

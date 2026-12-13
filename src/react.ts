@@ -6,7 +6,7 @@ export interface IconProps extends Omit<ComponentPropsWithoutRef<'span'>, 'child
   fontFamily: string;
 }
 
-export function Icon({
+export const Icon = ({
   iconName,
   codepoints,
   fontFamily,
@@ -14,7 +14,7 @@ export function Icon({
   role,
   'aria-hidden': ariaHidden,
   ...props
-}: IconProps): ReactElement | null {
+}: IconProps): ReactElement | null => {
   if (!Object.prototype.hasOwnProperty.call(codepoints, iconName)) {
     return null;
   }
@@ -33,4 +33,4 @@ export function Icon({
       fontWeight: 'normal'
     }
   }, String.fromCodePoint(codepoints[iconName]));
-}
+};

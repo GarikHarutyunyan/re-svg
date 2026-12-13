@@ -81,7 +81,7 @@ export function createReactFiles(
 
   const renderer = componentName === 'ReIcon' ? 'ReIconRenderer' : 'ReIcon';
   const localName = componentName === 'React' ? 'LocalIcon' : componentName;
-  const declaration = localName === componentName ? 'export function' : 'function';
+  const declaration = localName === componentName ? 'export const' : 'const';
   const component = [
     '// This file belongs to your app and is safe to edit.',
     '// icon-gen preserves it at the configured component path and regenerates the font data separately.',
@@ -104,10 +104,10 @@ export function createReactFiles(
       ''
     ] : []),
     typescript
-      ? `${declaration} ${localName}(props: IconProps): React.ReactElement {`
-      : `${declaration} ${localName}(props) {`,
+      ? `${declaration} ${localName} = (props: IconProps): React.ReactElement => {`
+      : `${declaration} ${localName} = (props) => {`,
     `  return <${renderer} {...props} codepoints={codepoints} fontFamily={fontFamily} />;`,
-    '}',
+    '};',
     ...(localName === componentName ? [] : ['', `export { ${localName} as ${componentName} };`]),
     ''
   ].join('\n');

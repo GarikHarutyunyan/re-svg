@@ -12,7 +12,7 @@ interface UploadDialogProps {
   onConfirm: () => void;
 }
 
-export function UploadDialog({ uploads, review, busy, error, onRename, onRemove, onCancel, onConfirm }: UploadDialogProps) {
+export const UploadDialog = ({ uploads, review, busy, error, onRename, onRemove, onCancel, onConfirm }: UploadDialogProps) => {
   const dialog = useRef<HTMLDialogElement>(null);
   const open = uploads.length > 0;
 
@@ -72,4 +72,4 @@ export function UploadDialog({ uploads, review, busy, error, onRename, onRemove,
       </footer>
     </dialog>
   );
-}
+};

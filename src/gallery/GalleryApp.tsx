@@ -21,7 +21,7 @@ interface ImportResponse {
   error?: string;
 }
 
-async function submit(path: 'review' | 'import', uploads: Upload[], signal?: AbortSignal): Promise<ImportResponse> {
+const submit = async (path: 'review' | 'import', uploads: Upload[], signal?: AbortSignal): Promise<ImportResponse> => {
   const response = await fetch(`/api/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -31,9 +31,9 @@ async function submit(path: 'review' | 'import', uploads: Upload[], signal?: Abo
   const result = await response.json() as ImportResponse;
   if (!response.ok && !result.rows) throw new Error(result.error ?? 'The gallery request failed.');
   return result;
-}
+};
 
-async function refresh(revision: string) {
+const refresh = async (revision: string) => {
   const previous = document.querySelector<HTMLLinkElement>('#font-styles');
   const stylesheet = document.createElement('link');
   stylesheet.rel = 'stylesheet';
@@ -51,9 +51,9 @@ async function refresh(revision: string) {
     stylesheet.remove();
     throw error;
   }
-}
+};
 
-export function GalleryApp({ font, state, ProjectIcon, componentName, copyMode, projectIconNames }: GalleryProps) {
+export const GalleryApp = ({ font, state, ProjectIcon, componentName, copyMode, projectIconNames }: GalleryProps) => {
   const picker = useRef<HTMLInputElement>(null);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [review, setReview] = useState<UploadReview[]>([]);
@@ -78,7 +78,7 @@ export function GalleryApp({ font, state, ProjectIcon, componentName, copyMode, 
     };
   }, [uploads]);
 
-  async function select(files: FileList) {
+  const select = async (files: FileList) => {
     if (!files.length || busy) return;
     setError('');
     setReview([]);
@@ -94,22 +94,22 @@ export function GalleryApp({ font, state, ProjectIcon, componentName, copyMode, 
     } catch (reason) {
       setFeedback(reason instanceof Error ? reason.message : String(reason));
     }
-  }
+  };
 
-  function drop(event: DragEvent<HTMLElement>) {
+  const drop = (event: DragEvent<HTMLElement>) => {
     if (!event.dataTransfer.types.includes('Files')) return;
     event.preventDefault();
     setDragging(false);
     if (!uploads.length) void select(event.dataTransfer.files);
-  }
+  };
 
-  function update(next: Upload[]) {
+  const update = (next: Upload[]) => {
     setError('');
     setReview([]);
     setUploads(next);
-  }
+  };
 
-  async function confirm() {
+  const confirm = async () => {
     setBusy(true);
     setError('');
     try {
@@ -121,9 +121,9 @@ export function GalleryApp({ font, state, ProjectIcon, componentName, copyMode, 
     } finally {
       setBusy(false);
     }
-  }
+  };
 
-  async function copy(id: string) {
+  const copy = async (id: string) => {
     try {
       const text = galleryCopyText(id, copyMode, projectIconNames, ProjectIcon ? componentName : undefined);
       await navigator.clipboard.writeText(text);
@@ -131,7 +131,7 @@ export function GalleryApp({ font, state, ProjectIcon, componentName, copyMode, 
     } catch {
       setFeedback(`Could not copy ${id}`);
     }
-  }
+  };
 
   return (
     <section
@@ -184,4 +184,4 @@ export function GalleryApp({ font, state, ProjectIcon, componentName, copyMode, 
       />
     </section>
   );
-}
+};
