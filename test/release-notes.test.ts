@@ -9,7 +9,7 @@ const script = join(__dirname, '../.github/scripts/release-notes.js');
 
 function extractNotes(t: TestContext, notes: string, tag = 'v0.4.0') {
   const directory = mkdtempSync(join(tmpdir(), 're-svg-release-notes-'));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  t.after(() => { return rmSync(directory, { recursive: true, force: true }); });
   writeFileSync(join(directory, 'package.json'), '{"name":"re-svg-pack","version":"0.4.0"}');
   writeFileSync(join(directory, 'RELEASE_NOTES.md'), notes);
   const output = join(directory, 'notes.md');

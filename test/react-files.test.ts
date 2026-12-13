@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+
 import { generateIconFont } from '../src/index.js';
 import { createReactFiles } from '../src/react-files.js';
 
@@ -13,7 +14,7 @@ test('uses relative imports and typed names for a TypeScript component', () => {
   assert.equal(result.dataPath, join('src/generated', 'app-icons.icon-data.ts'));
   assert.match(result.data, /"ArrowLeft": "arrow-left"/);
   assert.match(result.data, /as const/);
-  assert.match(result.component, /export const Icon = \(props: IconProps\): React\.ReactElement => \{/);
+  assert.match(result.component, /export const Icon = \(props: IIconProps\): React\.ReactElement => \{/);
   assert.ok(result.component.includes('../../generated/app-icons.css'));
   assert.ok(result.component.includes('../../generated/app-icons.icon-data.js'));
 });
@@ -22,24 +23,24 @@ test('uses JavaScript data for JSX components', () => {
   const result = createReactFiles('src/Icon.jsx', 'src/generated', 'app-icons', { check: 61697 }, 'Icon');
   assert.equal(result.dataPath, join('src/generated', 'app-icons.icon-data.js'));
   assert.doesNotMatch(result.data, /as const/);
-  assert.doesNotMatch(result.component, /interface IconProps/);
+  assert.doesNotMatch(result.component, /interface IIconProps/);
   assert.match(result.component, /export const Icon = \(props\) => \{/);
 });
 
 test('rejects paths without a supported React extension', () => {
-  assert.throws(() => createReactFiles('src/Icon.js', 'src/generated', 'app-icons', {}, 'Icon'), /\.tsx or \.jsx/);
+  assert.throws(() => { return createReactFiles('src/Icon.js', 'src/generated', 'app-icons', {}, 'Icon'); }, /\.tsx or \.jsx/);
 });
 
 test('rejects ambiguous icon names', () => {
-  assert.throws(() => createReactFiles('src/Icon.tsx', 'src/generated', 'app-icons', {
+  assert.throws(() => { return createReactFiles('src/Icon.tsx', 'src/generated', 'app-icons', {
     'arrow-left': 61697,
     arrow_left: 61698
-  }, 'Icon'), /both produce the generated name "ArrowLeft"/);
+  }, 'Icon'); }, /both produce the generated name "ArrowLeft"/);
 });
 
 test('refreshes font data while preserving an edited component', async t => {
   const directory = await mkdtemp(join(tmpdir(), 're-svg-react-files-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => { return rm(directory, { recursive: true, force: true }); });
   const componentPath = join(directory, 'components', 'Icon.tsx');
   const outputDir = join(directory, 'generated');
   const inputDir = join(directory, 'icons');

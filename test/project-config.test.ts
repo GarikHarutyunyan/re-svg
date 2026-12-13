@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+
 import { readProjectConfig } from '../src/project-config.js';
 
 const cli = join(__dirname, '../src/cli.js');
@@ -11,7 +12,7 @@ const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d
 
 test('config normalizes paths and gives nested React options precedence', async t => {
   const directory = mkdtempSync(join(tmpdir(), 're-svg-config-'));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  t.after(() => { return rmSync(directory, { recursive: true, force: true }); });
   const path = join(directory, 'config.json');
   writeFileSync(path, JSON.stringify({
     inputDir: './icons',
@@ -33,7 +34,7 @@ test('config normalizes paths and gives nested React options precedence', async 
 
 test('temporary asset overrides cannot scaffold at the permanent path', t => {
   const directory = mkdtempSync(join(tmpdir(), 're-svg-config-override-'));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  t.after(() => { return rmSync(directory, { recursive: true, force: true }); });
   mkdirSync(join(directory, 'icons'));
   writeFileSync(join(directory, 'icons/check.svg'), svg);
   writeFileSync(join(directory, 're-svg.config.json'), JSON.stringify({
@@ -74,7 +75,7 @@ test('temporary asset overrides cannot scaffold at the permanent path', t => {
 
 test('isolates a temporary font name from the configured legacy mapping', t => {
   const directory = mkdtempSync(join(tmpdir(), 're-svg-config-mapping-'));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  t.after(() => { return rmSync(directory, { recursive: true, force: true }); });
   mkdirSync(join(directory, 'icons'));
   mkdirSync(join(directory, 'generated'));
   writeFileSync(join(directory, 'icons/check.svg'), svg);

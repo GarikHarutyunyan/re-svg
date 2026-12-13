@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+
 import { galleryCopyText } from '../src/gallery-copy';
 
 test('copies the ID, the exported IconName reference, or the configured JSX component', () => {

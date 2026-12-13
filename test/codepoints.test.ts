@@ -4,6 +4,7 @@ import { link, lstat, mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+
 import { assignCodepoints, readCodepoints, saveCodepoints, withCodepointLock } from '../src/codepoints.js';
 import { generateIconFont } from '../src/index.js';
 
@@ -11,7 +12,7 @@ const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d
 
 async function temporaryDirectory(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 're-svg-codepoints-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => { return rm(directory, { recursive: true, force: true }); });
   return directory;
 }
 
@@ -43,10 +44,10 @@ test('locks a mapping during generation and releases it even when the operation 
   const path = join(await temporaryDirectory(t), 'nested', 'codepoints.json');
   const error = new Error('generation failed');
   await assert.rejects(withCodepointLock(path, async () => {
-    await assert.rejects(withCodepointLock(path, async () => undefined), /mapping is locked/);
+    await assert.rejects(withCodepointLock(path, async () => { return undefined; }), /mapping is locked/);
     throw error;
   }), error);
-  assert.equal(await withCodepointLock(path, async () => 'recovered'), 'recovered');
+  assert.equal(await withCodepointLock(path, async () => { return 'recovered'; }), 'recovered');
 });
 
 test('keeps codepoints stable across edits, removals, renames, and restoration', async t => {
@@ -63,6 +64,7 @@ test('keeps codepoints stable across edits, removals, renames, and restoration',
   await writeFile(join(inputDir, 'check.svg'), svg);
 
   const config = { inputDir, outputDir, name: 'app-icons', fontTypes: ['woff2'], codepointsFile, reactComponent };
+
   const generate = async () => {
     await generateIconFont(config);
     return JSON.parse(await readFile(manifest, 'utf8'));
@@ -106,7 +108,9 @@ test('clears active assets when the last SVG is removed and restores its reserve
   const reactComponent = join(directory, 'Icon.tsx');
   const source = join(inputDir, 'check.svg');
   const config = { inputDir, outputDir, name: 'app-icons', fontTypes: ['woff2'], reactComponent };
-  const output = (extension: string) => join(outputDir, `app-icons.${extension}`);
+
+  const output = (extension: string) => { return join(outputDir, `app-icons.${extension}`); };
+
   await mkdir(inputDir);
   await assert.rejects(generateIconFont(config), /No SVGs found/);
   await writeFile(source, svg);
@@ -137,18 +141,19 @@ test('keeps the generated TypeScript and Sass interfaces for an empty icon set',
   const name = 'app-icons';
   const config = { inputDir, outputDir, name, fontTypes: ['woff2'], assetTypes: ['ts', 'scss', 'sass'] };
   const source = join(inputDir, 'check.svg');
-  const readAsset = (extension: string) => readFile(join(outputDir, `${name}.${extension}`), 'utf8');
+
+  const readAsset = (extension: string) => { return readFile(join(outputDir, `${name}.${extension}`), 'utf8'); };
 
   await mkdir(inputDir);
   await writeFile(source, svg);
   await generateIconFont(config);
-  const exportsBefore = [...(await readAsset('ts')).matchAll(/^export (?:type|enum|const) (\w+)/gm)].map(match => match[1]);
+  const exportsBefore = [...(await readAsset('ts')).matchAll(/^export (?:type|enum|const) (\w+)/gm)].map(match => { return match[1]; });
   assert.deepEqual(exportsBefore, ['AppIconsId', 'AppIconsKey', 'AppIcons', 'APP_ICONS_CODEPOINTS']);
 
   await unlink(source);
   await generateIconFont(config);
   const emptyModule = await readAsset('ts');
-  assert.deepEqual([...emptyModule.matchAll(/^export (?:type|enum|const) (\w+)/gm)].map(match => match[1]), exportsBefore);
+  assert.deepEqual([...emptyModule.matchAll(/^export (?:type|enum|const) (\w+)/gm)].map(match => { return match[1]; }), exportsBefore);
   assert.match(emptyModule, /export type AppIconsId = never;/);
   assert.match(emptyModule, /export type AppIconsKey = never;/);
   assert.match(emptyModule, /export enum AppIcons \{\}/);
@@ -174,7 +179,9 @@ test('clears old output formats when the last icon is removed and settings chang
   const name = 'app-icons';
   const config = { inputDir, outputDir, name, fontTypes: ['woff2'], assetTypes: ['json', 'html'] };
   const source = join(inputDir, 'check.svg');
-  const output = (extension: string) => join(outputDir, `${name}.${extension}`);
+
+  const output = (extension: string) => { return join(outputDir, `${name}.${extension}`); };
+
   await mkdir(inputDir);
   await writeFile(source, svg);
   await generateIconFont(config);
@@ -199,7 +206,9 @@ test('empty generation preserves same-name user files and edited generated files
   const outputDir = join(directory, 'output');
   const source = join(inputDir, 'check.svg');
   const config = { inputDir, outputDir, name: 'app-icons', fontTypes: ['woff2'], assetTypes: ['json', 'html'] };
-  const output = (extension: string) => join(outputDir, `app-icons.${extension}`);
+
+  const output = (extension: string) => { return join(outputDir, `app-icons.${extension}`); };
+
   const appFiles = new Map([
     ['ts', 'export const settings = { ownedBy: "the app" };'],
     ['svg', '<svg xmlns="http://www.w3.org/2000/svg"><title>App logo</title></svg>'],
@@ -208,14 +217,14 @@ test('empty generation preserves same-name user files and edited generated files
   await mkdir(inputDir);
   await mkdir(outputDir);
   await writeFile(source, svg);
-  for (const [extension, content] of appFiles) await writeFile(output(extension), content);
+  for (const [extension, content] of appFiles) { await writeFile(output(extension), content); }
   await generateIconFont(config);
   appFiles.set('html', '<p>Edited by the app</p>');
   await writeFile(output('html'), appFiles.get('html')!);
 
   await unlink(source);
   await generateIconFont({ ...config, fontTypes: ['ttf'], assetTypes: ['css'] });
-  for (const [extension, content] of appFiles) assert.equal(await readFile(output(extension), 'utf8'), content);
+  for (const [extension, content] of appFiles) { assert.equal(await readFile(output(extension), 'utf8'), content); }
   await assert.rejects(readFile(output('woff2')), { code: 'ENOENT' });
   assert.deepEqual(JSON.parse(await readFile(output('json'), 'utf8')), {});
 });
@@ -244,7 +253,7 @@ test('clears previously generated React data when React settings are removed', a
   const jsData = await readFile(join(outputDir, 'app-icons.icon-data.js'), 'utf8');
   assert.match(tsData, /export const IconName = Object\.freeze\(\{\} as const\);/);
   assert.match(jsData, /export const IconName = Object\.freeze\(\{\}\);/);
-  for (const data of [tsData, jsData]) assert.match(data, /export const codepoints = \{\};/);
+  for (const data of [tsData, jsData]) { assert.match(data, /export const codepoints = \{\};/); }
   assert.equal(await readFile(tsComponent, 'utf8'), wrapper);
   assert.equal(await readFile(jsComponent, 'utf8'), jsWrapper);
   assert.equal(await readFile(historyPath, 'utf8'), history);
@@ -399,7 +408,8 @@ test('regeneration through a symbolic link preserves the link and updates its ta
   try {
     await symlink(target, css, 'file');
   } catch (error) {
-    if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+    if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') { throw error; }
+
     t.skip('Creating symbolic links requires Developer Mode or additional privileges on this Windows host.');
     return;
   }
@@ -421,8 +431,10 @@ for (const suffix of ['assets', 'codepoints']) {
       const directory = await temporaryDirectory(t);
       const outputDir = join(directory, 'output');
       const stateRoot = join(outputDir, '.re-svg');
-      const output = (name: string, extension: string) => join(outputDir, `${name}.${extension}`);
-      const state = (name: string, filename: string) => join(stateRoot, name, filename);
+
+      const output = (name: string, extension: string) => { return join(outputDir, `${name}.${extension}`); };
+
+      const state = (name: string, filename: string) => { return join(stateRoot, name, filename); };
 
       for (const name of generationOrder) {
         const inputDir = join(directory, name);
@@ -439,7 +451,7 @@ for (const suffix of ['assets', 'codepoints']) {
         output(untouched, 'json'), output(untouched, 'woff2'), output(untouched, 'css'), output(untouched, 'html'),
         state(untouched, 'assets.json'), state(untouched, 'codepoints.json')
       ];
-      const untouchedBefore = await Promise.all(untouchedFiles.map(path => readFile(path)));
+      const untouchedBefore = await Promise.all(untouchedFiles.map(path => { return readFile(path); }));
       const history = await readFile(state(emptied, 'codepoints.json'));
       const inputDir = join(directory, emptied);
       await unlink(join(inputDir, `${emptied === names[0] ? 'check' : 'star'}.svg`));
@@ -448,7 +460,7 @@ for (const suffix of ['assets', 'codepoints']) {
       assert.deepEqual(await readCodepoints(output(emptied, 'json')), new Map());
       await assert.rejects(readFile(output(emptied, 'woff2')), { code: 'ENOENT' });
       assert.deepEqual(await readFile(state(emptied, 'codepoints.json')), history);
-      assert.deepEqual(await Promise.all(untouchedFiles.map(path => readFile(path))), untouchedBefore);
+      assert.deepEqual(await Promise.all(untouchedFiles.map(path => { return readFile(path); })), untouchedBefore);
     });
   }
 }
@@ -480,7 +492,7 @@ test('gives font names with trailing dots distinct portable state directories', 
   const folders = await readdir(stateRoot);
   assert.equal(folders.length, 2);
   assert.ok(folders.includes('app-icons'));
-  const alternate = folders.find(folder => folder !== 'app-icons')!;
+  const alternate = folders.find(folder => { return folder !== 'app-icons'; })!;
   assert.match(alternate, /^~[a-f0-9]{64}$/);
   assert.deepEqual(await readCodepoints(join(stateRoot, alternate, 'codepoints.json')), new Map([['check', 0xf101]]));
 });

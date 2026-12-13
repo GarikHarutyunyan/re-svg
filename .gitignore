@@ -16,3 +16,6 @@ yarn.lock
 *.swp
 *.swo
 *~
+
+/ROADMAP.md
+!/src/css-modules.d.ts
