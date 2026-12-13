@@ -216,3 +216,68 @@ test('failed imports leave the last published gallery and SVG files intact', asy
   assert.match(await bundle.text(), /data-project-icon/);
   assert.deepEqual(await readdir(input), ['add.svg', 'base.svg']);
 });
+
+test('saves the selected config file and applies its settings to the running gallery', async t => {
+  const { directory, startDev } = await galleryFixture(t);
+  const settings = join(directory, 'settings');
+  const filename = join(settings, 'custom.json');
+  const defaultFile = join(directory, 're-svg.config.json');
+  const initial = '{"inputDir":"icons","outputDir":"assets","name":"old-icons"}\n';
+  const updated = '{\n  "inputDir": "new-icons",\n  "outputDir": "new-assets",\n  "name": "new-font",\n  "fontTypes": ["woff2"],\n  "assetTypes": ["css", "json"]\n}\n';
+  await mkdir(join(settings, 'icons'), { recursive: true });
+  await mkdir(join(settings, 'new-icons'));
+  await writeFile(filename, initial);
+  await writeFile(defaultFile, '{}');
+
+  const url = await startDev(['dev', '--config', './settings/custom.json']);
+  const configPage = await fetch(new URL('/config', url));
+  assert.equal(configPage.status, 200);
+  assert.match(await configPage.text(), /href="\/config" aria-current="page">Config/);
+  const endpoint = new URL('/api/config', url);
+  const original = await (await fetch(endpoint)).json() as { path: string; contents: string; version: string };
+  assert.equal(original.path, filename);
+  assert.equal(original.contents, initial);
+
+  const origin = new URL(url).origin;
+  const save = (contents: string, version = original.version, source = origin) => fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: source },
+    body: JSON.stringify({ contents, version }),
+    signal: AbortSignal.timeout(10000)
+  });
+  assert.equal((await save(updated, original.version, 'http://example.invalid')).status, 403);
+  assert.equal((await save('{')).status, 400);
+  assert.equal((await save('{"inputDir":"missing"}')).status, 400);
+  assert.equal((await save('{"inputDir":"icons","unknown":true}')).status, 400);
+  assert.equal(await readFile(filename, 'utf8'), initial);
+
+  const saved = await save(updated);
+  assert.equal(saved.status, 200, await saved.clone().text());
+  const written = await saved.json() as { contents: string; version: string };
+  assert.equal(written.contents, updated);
+  assert.notEqual(written.version, original.version);
+  assert.equal(await readFile(filename, 'utf8'), updated);
+  assert.equal(await readFile(defaultFile, 'utf8'), '{}');
+  const html = await (await fetch(url)).text();
+  assert.match(html, /new-font/);
+  assert.ok(html.includes(join('settings', 'new-assets')));
+  assert.equal(await readFile(join(settings, 'new-assets', 'new-font.json'), 'utf8').catch(error => error.code), 'ENOENT');
+
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
+  const imported = await fetch(new URL('/api/import', url), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: origin },
+    body: JSON.stringify([{ original: 'added.svg', name: 'added', svg }]),
+    signal: AbortSignal.timeout(10000)
+  });
+  assert.equal(imported.status, 200, await imported.clone().text());
+  assert.deepEqual(await readdir(join(settings, 'icons')), []);
+  assert.deepEqual(await readdir(join(settings, 'new-icons')), ['added.svg']);
+  assert.ok(JSON.parse(await readFile(join(settings, 'new-assets', 'new-font.json'), 'utf8')).added);
+
+  const externallyEdited = updated.replace('new-font', 'another-font');
+  await writeFile(filename, externallyEdited);
+  assert.equal((await save(initial, written.version)).status, 409);
+  assert.equal(await readFile(filename, 'utf8'), externallyEdited);
+  assert.equal((await (await fetch(endpoint)).json()).contents, externallyEdited);
+});

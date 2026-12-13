@@ -16,6 +16,10 @@ export async function readProjectConfig(filename?: string): Promise<Partial<Icon
     throw new Error(`Cannot read config at ${path}: ${(error as Error).message}`);
   }
 
+  return parseProjectConfig(text, path);
+}
+
+export function parseProjectConfig(text: string, path: string): Partial<IconFontConfig> {
   try {
     const value: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected a JSON object.');

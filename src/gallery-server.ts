@@ -1,15 +1,19 @@
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { stat } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { relative, resolve } from 'node:path';
+import { replaceFile } from './atomic-file';
 import { buildGallery, type GalleryBuild } from './gallery-build';
 import { importUploads, reviewUploads, type Upload } from './gallery-import';
 import { galleryStyle } from './gallery-style';
-import { configFilename, defaultFontName, defaultOutputDir, readProjectConfig } from './project-config';
+import type { IconFontConfig } from './index';
+import { configFilename, defaultFontName, defaultOutputDir, parseProjectConfig, readProjectConfig } from './project-config';
 
 const host = '127.0.0.1';
 const maxBody = 8 * 1024 * 1024;
+const maxConfigBody = 256 * 1024;
 
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -25,17 +29,20 @@ function json(response: ServerResponse, status: number, body: unknown): void {
   response.end(JSON.stringify(body));
 }
 
-async function readUploads(request: IncomingMessage): Promise<Upload[] | undefined> {
+async function readJson(request: IncomingMessage, limit: number): Promise<unknown> {
   const chunks: Buffer[] = [];
   let length = 0;
   for await (const chunk of request) {
     length += chunk.length;
-    if (length <= maxBody) chunks.push(chunk);
+    if (length <= limit) chunks.push(chunk);
   }
-  if (length > maxBody) return undefined;
-  let input: unknown;
-  try { input = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  if (length > limit) return undefined;
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
   catch { return undefined; }
+}
+
+async function readUploads(request: IncomingMessage): Promise<Upload[] | undefined> {
+  const input = await readJson(request, maxBody);
   if (!Array.isArray(input) || input.length === 0 || input.length > 100 ||
       input.some(item => !item || typeof item.original !== 'string' || typeof item.name !== 'string' ||
         typeof item.svg !== 'string' || item.original.length > 255 || item.name.length > 255)) return undefined;
@@ -43,25 +50,43 @@ async function readUploads(request: IncomingMessage): Promise<Upload[] | undefin
   return input;
 }
 
-export async function startGallery(configPath?: string): Promise<string> {
-  const saved = await readProjectConfig(configPath);
-  if (!saved?.inputDir) {
-    throw new Error(`Set inputDir in ${configPath ?? configFilename} before running icon-gen dev.`);
-  }
+async function galleryConfig(saved: Partial<IconFontConfig> | undefined, filename: string): Promise<IconFontConfig> {
+  if (!saved?.inputDir) throw new Error(`Set inputDir in ${filename} before running icon-gen dev.`);
   const input = await stat(saved.inputDir).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error;
     return undefined;
   });
   if (!input?.isDirectory()) throw new Error(`SVG input folder does not exist: ${saved.inputDir}`);
+  if (saved.reactComponentName !== undefined && saved.reactComponent === undefined) {
+    throw new Error('Set react.componentPath when setting react.componentName.');
+  }
+  return { ...saved, inputDir: saved.inputDir, outputDir: saved.outputDir ?? resolve(defaultOutputDir) };
+}
 
-  const config = { ...saved, inputDir: saved.inputDir, outputDir: saved.outputDir ?? resolve(defaultOutputDir) };
-  const font = escapeHtml(config.name ?? defaultFontName);
-  const source = escapeHtml(relative(process.cwd(), config.inputDir) || '.');
-  const output = escapeHtml(relative(process.cwd(), config.outputDir) || '.');
+function configVersion(contents: string): string {
+  return createHash('sha256').update(contents).digest('hex');
+}
+
+export async function startGallery(configPath?: string): Promise<string> {
+  const filename = resolve(configPath ?? configFilename);
+  let config = await galleryConfig(await readProjectConfig(configPath), configPath ?? configFilename);
   let current = await buildGallery(config);
   const builds = new Map<string, GalleryBuild>([[current.revision, current]]);
   let pending = Promise.resolve();
-  const page = () => `<!doctype html>
+
+  function publish(build: GalleryBuild) {
+    current = build;
+    builds.set(build.revision, build);
+    if (builds.size > 4) builds.delete(builds.keys().next().value!);
+  }
+
+  function enqueue<T>(action: () => Promise<T>): Promise<T> {
+    const work = pending.then(action);
+    pending = work.then(() => undefined, () => undefined);
+    return work;
+  }
+
+  const page = (editing: boolean) => `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -74,11 +99,15 @@ export async function startGallery(configPath?: string): Promise<string> {
 <body>
   <main>
     <h1>Re Svg icon gallery</h1>
-    <dl class="project">
-      <dt>Font</dt><dd>${font}</dd>
-      <dt>SVG input</dt><dd><code>${source}</code></dd>
-      <dt>Generated output</dt><dd><code>${output}</code></dd>
-    </dl>
+    <nav class="gallery-nav" aria-label="Gallery sections">
+      <a href="/"${editing ? '' : ' aria-current="page"'}>Gallery</a>
+      <a href="/config"${editing ? ' aria-current="page"' : ''}>Config</a>
+    </nav>
+    ${editing ? '' : `<dl class="project">
+      <dt>Font</dt><dd>${escapeHtml(config.name ?? defaultFontName)}</dd>
+      <dt>SVG input</dt><dd><code>${escapeHtml(relative(process.cwd(), config.inputDir) || '.')}</code></dd>
+      <dt>Generated output</dt><dd><code>${escapeHtml(relative(process.cwd(), config.outputDir) || '.')}</code></dd>
+    </dl>`}
     <div id="gallery"></div>
   </main>
 </body>
@@ -98,36 +127,65 @@ export async function startGallery(configPath?: string): Promise<string> {
     if (request.headers.host !== authority) return response.writeHead(403).end();
 
     const url = request.url ?? '';
-    if (url === '/api/review' || url === '/api/import') {
-      if (request.method !== 'POST') return response.writeHead(405, { Allow: 'POST' }).end();
+    if (url === '/api/config' && request.method === 'GET') {
+      const contents = await readFile(filename, 'utf8');
+      return json(response, 200, { path: filename, contents, version: configVersion(contents) });
+    }
+
+    if (url === '/api/config' || url === '/api/review' || url === '/api/import') {
+      if (request.method !== 'POST') return response.writeHead(405, { Allow: url === '/api/config' ? 'GET, POST' : 'POST' }).end();
       if (request.headers.origin !== `http://${authority}`) return response.writeHead(403).end();
       if (request.headers['content-type']?.split(';')[0] !== 'application/json') {
-        return json(response, 415, { error: 'Send SVG data as JSON.' });
+        return json(response, 415, { error: 'Send data as JSON.' });
       }
+
+      if (url === '/api/config') {
+        const payload = await readJson(request, maxConfigBody) as { contents?: unknown; version?: unknown } | undefined;
+        if (!payload || typeof payload.contents !== 'string' || typeof payload.version !== 'string') {
+          return json(response, 400, { error: 'Send the config contents and version in a request under 256 KB.' });
+        }
+        const { contents, version } = payload;
+        return enqueue(async () => {
+          const target = await realpath(filename);
+          const changed = async () => configVersion(await readFile(target, 'utf8')) !== version;
+          const conflict = () => json(response, 409, { error: 'The config changed on disk. Reload Config to load the current file.' });
+          if (await changed()) return conflict();
+
+          let nextConfig: IconFontConfig;
+          let build: GalleryBuild;
+          try {
+            nextConfig = await galleryConfig(parseProjectConfig(contents, filename), filename);
+            build = await buildGallery(nextConfig);
+          } catch (error) {
+            return json(response, 400, { error: error instanceof Error ? error.message : String(error) });
+          }
+
+          if (await changed() || await realpath(filename) !== target) return conflict();
+          await replaceFile(target, contents);
+          config = nextConfig;
+          publish(build);
+          return json(response, 200, { path: filename, contents, version: configVersion(contents) });
+        });
+      }
+
       const uploads = await readUploads(request);
       if (!uploads) return json(response, 400, { error: 'Choose up to 100 SVG files totaling 4 MB per batch.' });
       if (url === '/api/review') return json(response, 200, { rows: await reviewUploads(config, uploads) });
 
-      const work = pending.then(async () => {
-        const change = await importUploads(config, uploads, () => buildGallery(config));
-        if (change.result) {
-          current = change.result;
-          builds.set(current.revision, current);
-          if (builds.size > 4) builds.delete(builds.keys().next().value!);
-        }
-        return change;
+      const change = await enqueue(async () => {
+        const result = await importUploads(config, uploads, () => buildGallery(config));
+        if (result.result) publish(result.result);
+        return result;
       });
-      pending = work.then(() => undefined, () => undefined);
-      const change = await work;
       return json(response, change.result ? 200 : 409, { rows: change.rows, revision: change.result?.revision });
     }
 
     const asset = /^\/build\/([a-f0-9-]+)\/gallery\.(js|css)$/.exec(url);
     const version = asset && builds.get(asset[1]);
-    if (url !== '/' && url !== '/interface.css' && !version) return response.writeHead(404).end();
+    if (url !== '/' && url !== '/config' && url !== '/interface.css' && !version) return response.writeHead(404).end();
     if (request.method !== 'GET' && request.method !== 'HEAD') return response.writeHead(405, { Allow: 'GET, HEAD' }).end();
     const head = request.method === 'HEAD';
-    if (url === '/') return send(response, 'text/html; charset=utf-8', page(), head);
+    if (url === '/' || url === '/config') return send(response, 'text/html; charset=utf-8', page(url === '/config'), head);
     if (url === '/interface.css') return send(response, 'text/css; charset=utf-8', galleryStyle, head);
     if (version && asset?.[2] === 'js') return send(response, 'text/javascript; charset=utf-8', version.js, head);
     if (version) return send(response, 'text/css; charset=utf-8', version.css, head);
