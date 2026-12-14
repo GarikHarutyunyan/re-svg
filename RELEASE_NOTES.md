@@ -1,5 +1,7 @@
 # v0.5.0
 
+- Try the prebuilt gallery with `npx icon-gen demo` in a temporary project.
+- When generating SVG fonts, choose an output directory outside the SVG input folder to protect your source files.
 - Start the local React icon gallery with `npx icon-gen dev`. Choose whether clicking an icon copies its name, its IconName reference, or a JSX snippet. The newest generated icons appear first.
 - Choose or drop multiple SVGs, review and edit each filename, and confirm the batch to regenerate once and refresh the grid.
 - Normalize glyphs from SVGs with different viewBox sizes so a larger SVG does not shrink existing icons.
