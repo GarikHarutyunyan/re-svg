@@ -29,3 +29,17 @@ test('gallery uses configured fonts after switching formats and adding an icon',
     const defaults = await buildGallery(config);
     assert.ok(defaults.fontCss.includes(oldFont.toString('base64')));
 });
+
+
+test('generation and gallery imports reject SVG output inside the source folder without overwriting sources', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 're-svg-source-safety-'));
+    t.after(() => { return rm(directory, { recursive: true, force: true }); });
+    await writeFile(join(directory, 'icons.svg'), svg);
+    const config = { inputDir: directory, outputDir: directory, name: 'icons', fontTypes: ['svg'], assetTypes: [] };
+    await assert.rejects(generateIconFont(config), /outside the SVG input/);
+    const { importUploads } = await import('../src/gallery-import.js');
+    await assert.rejects(importUploads(config, [{ name: 'added', original: 'added.svg', svg }], async () => {}), /outside the SVG input/);
+    assert.equal(await readFile(join(directory, 'icons.svg'), 'utf8'), svg);
+    await assert.rejects(readFile(join(directory, 'added.svg')), { code: 'ENOENT' });
+    await generateIconFont({ ...config, fontTypes: ['woff'] });
+});

@@ -37,3 +37,15 @@ export const setFormatMode = (contents: string, field: keyof typeof formatDefaul
 
     return JSON.stringify(config, null, 2) + '\n';
 };
+
+export const editorFormatMode = (value: unknown, selected?: string): string => {
+    if (selected !== undefined) {
+        return selected;
+    }
+
+    if (Array.isArray(value)) {
+        return value.length ? 'custom' : 'none';
+    }
+
+    return 'default';
+};

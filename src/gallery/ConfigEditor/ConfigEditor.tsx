@@ -1,6 +1,6 @@
 import styles from '../gallery.module.css';
 
-import { parseEditorConfig, setFormatMode } from './ConfigEditor.config';
+import { parseEditorConfig, setFormatMode, editorFormatMode } from './ConfigEditor.config';
 
 import type { IConfigFile, IGalleryHost } from '../gallery-host';
 
@@ -21,6 +21,8 @@ export const ConfigEditor = ({ host }: IConfigEditorProps) => {
     const [file, setFile] = useState<IConfigFile>();
 
     const [contents, setContents] = useState('');
+
+    const [formatModes, setFormatModes] = useState<Record<string, string>>({});
 
     const [loading, setLoading] = useState(true);
 
@@ -46,6 +48,7 @@ export const ConfigEditor = ({ host }: IConfigEditorProps) => {
             }
 
             parseEditorConfig(result.contents);
+            setFormatModes({});
             setFile(result);
             setContents(result.contents);
         })
@@ -75,6 +78,7 @@ export const ConfigEditor = ({ host }: IConfigEditorProps) => {
         try {
             const result = await host.saveConfig(contents, file.version);
             parseEditorConfig(result.contents);
+            setFormatModes({});
             setFile(result);
             setContents(result.contents);
             setStatus('Config saved.');
@@ -175,7 +179,9 @@ export const ConfigEditor = ({ host }: IConfigEditorProps) => {
             return;
         }
 
-        setContents(setFormatMode(contents, field, event.currentTarget.value));
+        const mode = event.currentTarget.value;
+        setFormatModes(current => { return { ...current, [field]: mode }; });
+        setContents(setFormatMode(contents, field, mode));
         setStatus('');
         setError('');
     };
@@ -191,12 +197,7 @@ export const ConfigEditor = ({ host }: IConfigEditorProps) => {
         }
 
         const isFormat = field.key === 'fontTypes' || field.key === 'assetTypes';
-        let formatMode = 'default';
-
-        if (Array.isArray(raw)) {
-            formatMode = raw.length ? 'custom' : 'none';
-        }
-
+        const formatMode = editorFormatMode(raw, formatModes[field.key]);
         const showInput = !isFormat || formatMode === 'custom';
         const labelTarget = isFormat ? field.key + '-mode' : field.key;
         const value = Array.isArray(raw) ? raw.join(', ') : String(raw ?? '');

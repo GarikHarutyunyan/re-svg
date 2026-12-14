@@ -1,3 +1,4 @@
+import { assertSvgOutputSafe } from './svg-output';
 import { cp, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
@@ -170,6 +171,8 @@ export async function importUploads<T>(config: IIconFontConfig, uploads: IUpload
     rows: IUploadReview[];
     result?: T;
 }> {
+    await assertSvgOutputSafe(config.inputDir, config.outputDir, config.fontTypes ?? ['woff2', 'woff', 'ttf', 'eot']);
+
     const paths = fontPaths(config);
     return withCodepointLock(paths.inventoryPath, () => {
         return withCodepointLock(paths.codepointsFile, async () => {

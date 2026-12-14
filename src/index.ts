@@ -1,3 +1,4 @@
+import { assertSvgOutputSafe } from './svg-output';
 import type { AssetType, FontAssetType, OtherAssetType, RunnerOptions } from '@denysvuika/fantasticon';
 
 import { promises as fs } from 'fs';
@@ -53,6 +54,8 @@ export async function generateIconFont(config: IIconFontConfig): Promise<void> {
     if (config.reactComponentName !== undefined && reactComponent === undefined) {
         throw new Error('reactComponentName requires a reactComponent path.');
     }
+
+    await assertSvgOutputSafe(inputDir, outputDir, fontTypes);
 
     const { manifest, inventoryPath, codepointsFile, galleryPath } = fontPaths(config);
     try {
