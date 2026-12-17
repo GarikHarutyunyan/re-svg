@@ -11,7 +11,7 @@ import { buildGallery, type GalleryConfig } from './gallery-build';
 import { importUploads, reviewUploads, type IUpload } from './gallery-import';
 import { getMappingWarning } from './font-state';
 import { generationDefaults, resolveGenerationConfig } from './generation-config';
-import { configFilename, parseProjectConfig, type IProjectConfig } from './project-config';
+import { configFilename, parseProjectConfig, readProjectConfig, type IProjectConfig } from './project-config';
 
 const host = '127.0.0.1';
 const shell = { file: 'index.html', type: 'text/html; charset=utf-8' };
@@ -88,11 +88,9 @@ async function galleryConfig(saved: IProjectConfig | undefined, filename: string
 
 export async function startGallery(configPath?: string): Promise<string> {
     const filename = resolve(configPath ?? configFilename);
-    const initial = await readFile(filename, 'utf8').catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== 'ENOENT') { throw error; }
-    });
-    let config = await galleryConfig(initial === undefined ? undefined : parseProjectConfig(initial, filename), configPath ?? configFilename);
-    let activeVersion = digest(initial ?? '');
+    let activeVersion = '';
+    const saved = await readProjectConfig(configPath, contents => { activeVersion = digest(contents); });
+    let config = await galleryConfig(saved, configPath ?? configFilename);
     let current = await buildGallery(config);
     let pending = Promise.resolve();
 

@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 
-import { galleryCopyText } from '../../gallery-copy';
-import { Icon as FontIcon } from '../../react';
 import { IconGrid } from '../IconGrid/IconGrid';
 import { UploadDialog } from '../UploadDialog/UploadDialog';
+import { galleryCopyText } from '../../gallery-copy';
+import { Icon as FontIcon } from '../../react';
 
 import { useGallery } from './useGallery';
 
-import type { IUpload, IUploadReview } from '../../gallery-import';
 import type { IGalleryHost } from '../gallery-host';
+import type { IUpload, IUploadReview } from '../../gallery-import';
 
 import styles from '../gallery.module.css';
 
@@ -21,13 +21,19 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
 
     const picker = useRef<HTMLInputElement>(null);
 
-    const [uploads, setUploads] = useState<IUpload[]>([]);
     const [version, setVersion] = useState('');
+    const [uploads, setUploads] = useState<IUpload[]>([]);
+
     const [review, setReview] = useState<IUploadReview[]>([]);
+
     const [warning, setWarning] = useState('');
+
     const [dragging, setDragging] = useState(false);
+
     const [busy, setBusy] = useState(false);
+
     const [error, setError] = useState('');
+
     const [feedback, setFeedback] = useState('');
 
     useEffect(() => {
@@ -186,7 +192,6 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
     const renderIcon = (id: string) => { return family && <FontIcon iconName={id} codepoints={state.codepoints} fontFamily={family}/>; };
 
     const iconCount = icons.length + ' ' + (icons.length === 1 ? 'icon' : 'icons');
-
     return (<section aria-label="Generated icons" className={[styles.gallery, dragging && styles['is-dragging']].filter(Boolean).join(' ')} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={drop}>
       <div className={styles['gallery-toolbar']}>
         <h2>Icons</h2>
