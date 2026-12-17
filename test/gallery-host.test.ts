@@ -69,7 +69,8 @@ test('browser host sends config versions, upload data, and cancellation to the s
   await browserGalleryHost.reviewUploads(uploads, abort.signal);
   assert.equal(calls[2].options?.signal, abort.signal);
   assert.deepEqual(JSON.parse(String(calls[2].options?.body)), uploads);
-  assert.equal((await browserGalleryHost.importIcons(uploads)).imported, true);
+  assert.equal((await browserGalleryHost.importIcons(uploads, 'version')).imported, true);
+  assert.equal(new Headers(calls[3].options?.headers).get('If-Match'), 'version');
   assert.equal(calls[3].path, '/api/import');
   await browserGalleryHost.loadGallery(abort.signal);
   assert.equal(calls[4].path, '/api/gallery');
@@ -80,5 +81,5 @@ test('browser host reports server conflicts while retaining row validation respo
   t.mock.method(globalThis, 'fetch', async () => { return new Response(JSON.stringify({ error: 'Config changed on disk' }), { status: 409 }); });
   await assert.rejects(browserGalleryHost.saveConfig('{}', 'stale'), /Config changed on disk/);
   t.mock.method(globalThis, 'fetch', async () => { return new Response(JSON.stringify({ rows: [{ error: 'Duplicate name' }] }), { status: 409 }); });
-  assert.deepEqual(await browserGalleryHost.importIcons([]), { rows: [{ error: 'Duplicate name' }] });
+  assert.deepEqual(await browserGalleryHost.importIcons([], 'stale'), { rows: [{ error: 'Duplicate name' }] });
 });

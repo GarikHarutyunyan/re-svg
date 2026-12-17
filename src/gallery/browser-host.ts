@@ -24,7 +24,13 @@ export const browserGalleryHost: IGalleryHost = {
     loadConfig: signal => { return request<IConfigFile>('/api/config', { signal }); },
     saveConfig: (contents, version) => { return request<IConfigFile>('/api/config', submit({ contents, version })); },
     reviewUploads: (uploads, signal) => { return request<IImportResponse>('/api/review', submit(uploads, signal)); },
-    importIcons: uploads => { return request<IImportResponse>('/api/import', submit(uploads)); },
+    importIcons: (uploads, version) => {
+        const options = submit(uploads);
+
+        return request<IImportResponse>('/api/import', {
+            ...options, headers: { ...options.headers, 'If-Match': version }
+        });
+    },
     loadGallery: signal => { return request('/api/gallery', { signal }); },
     copyText: text => { return navigator.clipboard.writeText(text); }
 };

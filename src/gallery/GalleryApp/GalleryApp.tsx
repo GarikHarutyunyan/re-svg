@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 
-import { IconGrid } from '../IconGrid/IconGrid';
-import { UploadDialog } from '../UploadDialog/UploadDialog';
 import { galleryCopyText } from '../../gallery-copy';
 import { Icon as FontIcon } from '../../react';
+import { IconGrid } from '../IconGrid/IconGrid';
+import { UploadDialog } from '../UploadDialog/UploadDialog';
 
 import { useGallery } from './useGallery';
 
-import type { IGalleryHost } from '../gallery-host';
 import type { IUpload, IUploadReview } from '../../gallery-import';
+import type { IGalleryHost } from '../gallery-host';
 
 import styles from '../gallery.module.css';
 
@@ -22,17 +22,12 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
     const picker = useRef<HTMLInputElement>(null);
 
     const [uploads, setUploads] = useState<IUpload[]>([]);
-
+    const [version, setVersion] = useState('');
     const [review, setReview] = useState<IUploadReview[]>([]);
-
     const [warning, setWarning] = useState('');
-
     const [dragging, setDragging] = useState(false);
-
     const [busy, setBusy] = useState(false);
-
     const [error, setError] = useState('');
-
     const [feedback, setFeedback] = useState('');
 
     useEffect(() => {
@@ -46,7 +41,8 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
                 .then(result => {
                     if (!abort.signal.aborted) {
                         setWarning(result.warning ?? '');
-                        setReview(result.rows ?? []);
+                        setVersion(result.version ?? '');
+                        setReview(result.version ? result.rows ?? [] : []);
                     }
                 })
                 .catch(reason => {
@@ -67,6 +63,7 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
         }
 
         setError('');
+        setVersion('');
         setReview([]);
         setWarning('');
         try {
@@ -102,6 +99,7 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
 
     const update = (next: IUpload[]) => {
         setError('');
+        setVersion('');
         setReview([]);
         setWarning('');
         setUploads(next);
@@ -111,7 +109,7 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
         setBusy(true);
         setError('');
         try {
-            const result = await host.importIcons(uploads);
+            const result = await host.importIcons(uploads, version);
 
             if (result.imported) {
                 update([]);
@@ -123,6 +121,8 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
             }
         }
         catch (reason) {
+            setReview([]);
+            setVersion('');
             setError(reason instanceof Error ? reason.message : String(reason));
         }
         finally {
@@ -186,6 +186,7 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
     const renderIcon = (id: string) => { return family && <FontIcon iconName={id} codepoints={state.codepoints} fontFamily={family}/>; };
 
     const iconCount = icons.length + ' ' + (icons.length === 1 ? 'icon' : 'icons');
+
     return (<section aria-label="Generated icons" className={[styles.gallery, dragging && styles['is-dragging']].filter(Boolean).join(' ')} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={drop}>
       <div className={styles['gallery-toolbar']}>
         <h2>Icons</h2>
