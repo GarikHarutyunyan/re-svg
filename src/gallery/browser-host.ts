@@ -20,32 +20,11 @@ const submit = (body: unknown, signal?: AbortSignal) => {
     });
 };
 
-export const refreshBrowserGallery = async (revision: string) => {
-    const previous = document.querySelector<HTMLLinkElement>('#font-styles');
-    const stylesheet = document.createElement('link');
-    stylesheet.rel = 'stylesheet';
-    stylesheet.href = `/build/${revision}/gallery.css`;
-    await new Promise<void>((resolve, reject) => {
-        stylesheet.onload = () => { return resolve(); };
-        stylesheet.onerror = () => { return reject(new Error('The updated font stylesheet could not load.')); };
-        document.head.append(stylesheet);
-    });
-    try {
-        await import(/* @vite-ignore */ `/build/${revision}/gallery.js`);
-        previous?.remove();
-        stylesheet.id = 'font-styles';
-    }
-    catch (error) {
-        stylesheet.remove();
-        throw error;
-    }
-};
-
 export const browserGalleryHost: IGalleryHost = {
     loadConfig: signal => { return request<IConfigFile>('/api/config', { signal }); },
     saveConfig: (contents, version) => { return request<IConfigFile>('/api/config', submit({ contents, version })); },
     reviewUploads: (uploads, signal) => { return request<IImportResponse>('/api/review', submit(uploads, signal)); },
     importIcons: uploads => { return request<IImportResponse>('/api/import', submit(uploads)); },
-    refreshGallery: refreshBrowserGallery,
+    loadGallery: signal => { return request('/api/gallery', { signal }); },
     copyText: text => { return navigator.clipboard.writeText(text); }
 };

@@ -9,13 +9,14 @@ interface IUploadDialogProps {
     review: readonly IUploadReview[];
     busy: boolean;
     error: string;
+    warning: string;
     onRename: (index: number, name: string) => void;
     onRemove: (index: number) => void;
     onCancel: () => void;
     onConfirm: () => void;
 }
 
-export const UploadDialog = ({ uploads, review, busy, error, onRename, onRemove, onCancel, onConfirm }: IUploadDialogProps) => {
+export const UploadDialog = ({ uploads, review, busy, error, warning, onRename, onRemove, onCancel, onConfirm }: IUploadDialogProps) => {
     const dialog = useRef<HTMLDialogElement>(null);
 
     const open = uploads.length > 0;
@@ -62,6 +63,7 @@ export const UploadDialog = ({ uploads, review, busy, error, onRename, onRemove,
             </div>);
         })}
       </div>
+      {warning && <p role="alert" className={styles['form-error']}>{warning}</p>}
       {error && <p role="alert" className={styles['form-error']}>{error}</p>}
       <footer>
         <button type="button" disabled={busy} onClick={onCancel}>Cancel</button>

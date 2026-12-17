@@ -1,5 +1,6 @@
 export const copyModes = ['name', 'constant', 'component'] as const;
 export type GalleryCopyMode = typeof copyModes[number];
+export const defaultCopyMode: GalleryCopyMode = 'name';
 
 export const galleryCopyText = (id: string, mode: GalleryCopyMode, iconNames?: Readonly<Record<string, string>>, componentName?: string): string => {
     if (mode === 'name' || !iconNames) {

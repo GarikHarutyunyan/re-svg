@@ -1,14 +1,64 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { loadPreview } from '../src/gallery/GalleryApp/useGallery';
 import { browserGalleryHost } from '../src/gallery/browser-host';
+
+test('gallery loading skips absent fonts and discards superseded responses', async () => {
+  const data = { font: 'icons', state: { codepoints: {}, batches: {} }, copyMode: 'name' as const };
+  const host = { ...browserGalleryHost, loadGallery: async () => { return data; } };
+  const controller = new AbortController();
+  assert.deepEqual(await loadPreview(host, controller.signal), { data, face: undefined });
+  const slow = loadPreview(host, controller.signal);
+  controller.abort();
+  await assert.rejects(slow, { name: 'AbortError' });
+  const failed = { ...host, loadGallery: async () => { throw new Error('offline'); } };
+  await assert.rejects(loadPreview(failed, new AbortController().signal), /offline/);
+});
+
+test('preview waits for the current font and rejects a cancelled font load', async t => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'FontFace');
+  t.after(() => {
+    if (original) {
+      Object.defineProperty(globalThis, 'FontFace', original);
+    } else {
+      Reflect.deleteProperty(globalThis, 'FontFace');
+    }
+  });
+
+  const controller = new AbortController();
+  let cancel = false;
+  class PreviewFont {
+    constructor(readonly family: string, readonly source: string) {}
+
+    async load() {
+      if (cancel) {
+        controller.abort();
+      }
+
+      return this;
+    }
+  }
+
+  Object.defineProperty(globalThis, 'FontFace', { value: PreviewFont, configurable: true });
+  const data = {
+    font: 'project', fontUrl: '/api/fonts/abc.woff2', copyMode: 'name' as const,
+    state: { codepoints: { check: 1 }, batches: { check: 1 } }
+  };
+  const host = { ...browserGalleryHost, loadGallery: async () => { return data; } };
+  const preview = await loadPreview(host, controller.signal);
+  assert.equal(preview.data.font, 'project');
+  assert.deepEqual(preview.face, new PreviewFont('re-svg-abc', 'url("/api/fonts/abc.woff2")'));
+  cancel = true;
+  await assert.rejects(loadPreview(host, controller.signal), { name: 'AbortError' });
+});
 
 test('browser host sends config versions, upload data, and cancellation to the server', async t => {
   const calls: Array<{ path: string; options?: RequestInit }> = [];
   const file = { path: 'custom.json', contents: '{}', version: 'original' };
   t.mock.method(globalThis, 'fetch', async (path: string, options?: RequestInit) => {
     calls.push({ path, options });
-    return new Response(JSON.stringify(path === '/api/config' ? file : { rows: [], revision: 'next' }));
+    return new Response(JSON.stringify(path === '/api/config' ? file : { rows: [], imported: true }));
   });
   const abort = new AbortController();
   assert.deepEqual(await browserGalleryHost.loadConfig(abort.signal), file);
@@ -19,8 +69,11 @@ test('browser host sends config versions, upload data, and cancellation to the s
   await browserGalleryHost.reviewUploads(uploads, abort.signal);
   assert.equal(calls[2].options?.signal, abort.signal);
   assert.deepEqual(JSON.parse(String(calls[2].options?.body)), uploads);
-  assert.equal((await browserGalleryHost.importIcons(uploads)).revision, 'next');
+  assert.equal((await browserGalleryHost.importIcons(uploads)).imported, true);
   assert.equal(calls[3].path, '/api/import');
+  await browserGalleryHost.loadGallery(abort.signal);
+  assert.equal(calls[4].path, '/api/gallery');
+  assert.equal(calls[4].options?.signal, abort.signal);
 });
 
 test('browser host reports server conflicts while retaining row validation responses', async t => {

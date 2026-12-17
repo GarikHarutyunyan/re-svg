@@ -1,13 +1,16 @@
+import type { IGalleryData } from './GalleryApp/GalleryApp.types';
 import type { IUpload, IUploadReview } from '../gallery-import';
 
 export interface IConfigFile {
     path: string;
     contents: string;
     version: string;
+    warning?: string;
 }
 export interface IImportResponse {
     rows?: IUploadReview[];
-    revision?: string;
+    imported?: boolean;
+    warning?: string;
     error?: string;
 }
 export interface IGalleryHost {
@@ -17,6 +20,6 @@ export interface IGalleryHost {
     saveConfig: (contents: string, version: string) => Promise<IConfigFile>;
     reviewUploads: (uploads: IUpload[], signal?: AbortSignal) => Promise<IImportResponse>;
     importIcons: (uploads: IUpload[]) => Promise<IImportResponse>;
-    refreshGallery: (revision: string) => Promise<void>;
+    loadGallery: (signal?: AbortSignal) => Promise<IGalleryData>;
     copyText: (text: string) => Promise<void>;
 }

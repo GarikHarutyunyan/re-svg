@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { generateIconFont } from '../src/index.js';
-import { createReactFiles } from '../src/react-files.js';
+import { createReactFiles, resolveReactPaths } from '../src/react-files.js';
 
 test('uses relative imports and typed names for a TypeScript component', () => {
   const result = createReactFiles('src/components/AppIcon/index.tsx', 'src/generated', 'app-icons', {
@@ -25,6 +25,17 @@ test('uses JavaScript data for JSX components', () => {
   assert.doesNotMatch(result.data, /as const/);
   assert.doesNotMatch(result.component, /interface IIconProps/);
   assert.match(result.component, /export const Icon = \(props\) => \{/);
+});
+
+test('gallery validation can check wrapper paths and names without rendering a component', () => {
+  const paths = resolveReactPaths('src/Icon.tsx', 'assets', 'icons', 'AppIcon');
+  assert.equal(paths.dataPath, join('assets', 'icons.icon-data.ts'));
+  assert.equal(paths.cssImport, '"../assets/icons.css"');
+  assert.equal(paths.dataImport, '"../assets/icons.icon-data.js"');
+
+  for (const name of ['IconName', 'bad-name']) {
+    assert.throws(() => { resolveReactPaths('src/Icon.jsx', 'assets', 'icons', name); }, /PascalCase/);
+  }
 });
 
 test('rejects paths without a supported React extension', () => {

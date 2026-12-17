@@ -1,24 +1,24 @@
 import { promises as fs } from 'fs';
 import { dirname } from 'path';
 
-import { replaceFile } from './atomic-file';
+import { readFileIfPresent } from './generated-assets';
 
 const firstCodepoint = 0xF101;
 const lastBmpPrivateUse = 0xF8FF;
 const firstSupplementaryPrivateUse = 0xF0000;
 const lastSupplementaryPrivateUse = 0xFFFFD;
 
-export async function readCodepoints(path: string, source?: string): Promise<Map<string, number> | undefined> {
-    try {
-        source ??= await fs.readFile(path, 'utf8');
-    }
-    catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-            return undefined;
-        }
+export async function readCodepoints(path: string): Promise<Map<string, number> | undefined> {
+    return parseCodepoints(path, await readFileIfPresent(path));
+}
 
-        throw error;
+export function parseCodepoints(path: string, bytes?: Buffer): Map<string, number> | undefined {
+    if (!bytes) {
+        return undefined;
     }
+
+    const source = bytes.toString('utf8');
+
     try {
         const parsed: unknown = JSON.parse(source.replace(/^\uFEFF/, ''));
 
@@ -92,8 +92,4 @@ export async function withCodepointLock<T>(path: string, operation: () => Promis
             await fs.unlink(lockPath);
         }
     }
-}
-
-export async function saveCodepoints(path: string, codepoints: ReadonlyMap<string, number>): Promise<void> {
-    await replaceFile(path, JSON.stringify(Object.fromEntries(codepoints), null, 2) + '\n');
 }

@@ -1,0 +1,56 @@
+import { useEffect, useLayoutEffect, useState } from 'react';
+
+import type { IGalleryHost } from '../gallery-host';
+import type { IGalleryData } from './GalleryApp.types';
+
+export const loadPreview = async (host: IGalleryHost, signal: AbortSignal) => {
+    const data = await host.loadGallery(signal);
+    signal.throwIfAborted();
+
+    if (!data.fontUrl) {
+        return { data, face: undefined };
+    }
+
+    const family = 're-svg-' + data.fontUrl.split('/').pop()!.split('.')[0];
+    const face = new FontFace(family, 'url(' + JSON.stringify(data.fontUrl) + ')');
+    await face.load();
+    signal.throwIfAborted();
+    return { data, face };
+};
+
+export const useGallery = (host: IGalleryHost) => {
+    const [preview, setPreview] = useState<{ data: IGalleryData; face?: FontFace }>();
+
+    const [request, setRequest] = useState(0);
+
+    const [error, setError] = useState('');
+
+    useEffect(() => {
+        const abort = new AbortController();
+        setError('');
+        loadPreview(host, abort.signal).then(next => {
+            if (!abort.signal.aborted) {
+                setPreview(next);
+            }
+        }).catch(reason => {
+            if (!abort.signal.aborted) {
+                setError(reason instanceof Error ? reason.message : String(reason));
+            }
+        });
+
+        return () => { abort.abort(); };
+    }, [host, request]);
+
+    useLayoutEffect(() => {
+        const face = preview?.face;
+
+        if (face) {
+            document.fonts.add(face);
+            return () => { document.fonts.delete(face); };
+        }
+    }, [preview]);
+
+    const refresh = () => { setRequest(value => { return value + 1; }); };
+
+    return { data: preview?.data, family: preview?.face?.family, error, refresh };
+};

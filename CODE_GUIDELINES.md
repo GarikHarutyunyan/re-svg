@@ -80,6 +80,10 @@ if (ready) {
 refresh();
 ```
 
+## Verification
+
+Run `npm test` for type checking, the package build and unit tests. Review the style and React conventions above when reviewing the diff.
+
 ## Before opening or updating a pull request
 
 - Review the complete diff against its target branch before opening a PR. Repeat the review after addressing feedback, including earlier commits in the PR.
@@ -96,7 +100,7 @@ refresh();
 
 ## Developing the gallery
 
-Use Node.js 22.12+ or 24+ for the Vite development tools. Run `npm install` and `npm run build`, then start `node lib/cli.js dev --config <path>` with a project config. In another terminal, set `RE_SVG_GALLERY_BACKEND` to the printed loopback URL and run `npm run dev:gallery`. Open the Vite URL for React Fast Refresh and proxied API requests.
+Use Node.js 22.12+ or 24+ for the Vite development tools. Run `npm ci --ignore-scripts` and `npm run build`, then start `node lib/cli.js dev --config <path>` with a project config. In another terminal, set `RE_SVG_GALLERY_BACKEND` to the printed loopback URL and run `npm run dev:gallery`. Open the Vite URL for React Fast Refresh and proxied API requests.
 
 The existing `react-preview` workspace app shows how the generated icons render inside a React project. From that app, run `npm run link:local -- "<path to this checkout>"` to install a fresh local package, then run `npm run icons` and `npm run dev`. The preview and the demo share the arrow-left, check, and plus sample designs.
 
