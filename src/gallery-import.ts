@@ -119,7 +119,7 @@ function validateUploads(config: IIconFontConfig, uploads: IUpload[], existing: 
     return rows;
 }
 
-export async function importUploads<T>(config: ResolvedGenerationConfig, uploads: IUpload[], refresh: () => Promise<T>): Promise<{
+export async function importUploads<T>(config: ResolvedGenerationConfig, uploads: IUpload[], refresh: () => Promise<T>, isCurrent: () => Promise<boolean>): Promise<undefined | {
     rows: IUploadReview[];
     result?: T;
 }> {
@@ -159,6 +159,10 @@ export async function importUploads<T>(config: ResolvedGenerationConfig, uploads
             }
 
             const changes = await planGeneration({ ...config, inputDir }, existing);
+            if (!(await isCurrent())) {
+                return undefined;
+            }
+
             return { rows, result: await publishFiles([...sources, ...changes], refresh) };
         } finally {
             await rm(temp, { recursive: true, force: true });

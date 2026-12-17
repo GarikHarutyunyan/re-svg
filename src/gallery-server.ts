@@ -88,7 +88,9 @@ async function galleryConfig(saved: IProjectConfig | undefined, filename: string
 
 export async function startGallery(configPath?: string): Promise<string> {
     const filename = resolve(configPath ?? configFilename);
-    let config = await galleryConfig(await readProjectConfig(configPath), configPath ?? configFilename);
+    let activeVersion = '';
+    const saved = await readProjectConfig(configPath, contents => { activeVersion = digest(contents); });
+    let config = await galleryConfig(saved, configPath ?? configFilename);
     let current = await buildGallery(config);
     let pending = Promise.resolve();
 
@@ -123,6 +125,7 @@ export async function startGallery(configPath?: string): Promise<string> {
         }
 
         await replaceFile(target, contents);
+        activeVersion = digest(contents);
         config = next;
         current = build;
         json(response, 200, { path: filename, contents, version: digest(contents), warning });
@@ -207,12 +210,31 @@ export async function startGallery(configPath?: string): Promise<string> {
 
         if (url === '/api/review') {
             const selected = config;
+            const version = activeVersion;
             const rows = await reviewUploads(selected, payload);
-            return json(response, 200, { rows, warning: await getMappingWarning(selected) });
+            return json(response, 200, { rows, version, warning: await getMappingWarning(selected) });
         }
 
         return enqueue(async () => {
-            const { rows, result } = await importUploads(config, payload, () => { return buildGallery(config); });
+            const isCurrent = async () => {
+                return headers['if-match'] === activeVersion &&
+                    await readFile(filename).then(bytes => { return digest(bytes) === activeVersion; }, () => { return false; });
+            };
+            const conflict = () => {
+                json(response, 409, { error: 'Configuration changed. Reload Config, check the folders and review the upload again.' });
+            };
+
+            if (!(await isCurrent())) {
+                return conflict();
+            }
+
+            const imported = await importUploads(config, payload, () => { return buildGallery(config); }, isCurrent);
+
+            if (!imported) {
+                return conflict();
+            }
+
+            const { rows, result } = imported;
             current = result ?? current;
             json(response, result ? 200 : 409, { rows, imported: Boolean(result) });
         });
