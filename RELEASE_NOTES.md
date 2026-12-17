@@ -1,3 +1,11 @@
+# v0.7.0
+
+- Removed `icon-gen demo`. Follow the README quickstart, run `npx icon-gen` and open the project gallery with `npx icon-gen dev`.
+- If settings change after upload review, the gallery now blocks the import. Check the destination and review the files again.
+- Switching between JSX and TSX keeps existing generated icon data in sync. Back up and move any conflicting edited data files before retrying.
+- Config warns when a renamed component already exists. Match its export and your imports to the name used in copied JSX.
+- Reorganized internal modules and component styles. The public Node and React imports stay the same.
+
 # v0.6.0
 
 - Generation defaults to WOFF2 and CSS. Keep only `woff2`, `woff` and `ttf` in `fontTypes`. For `assetTypes`, use `["css"]` or `[]`. Remove both options to use defaults. SVG inputs and JS/TS React data remain supported.
