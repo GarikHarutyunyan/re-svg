@@ -467,3 +467,27 @@ test('saves explicit empty companion assets and imports without restoring defaul
   assert.equal(response.status, 200, await response.clone().text());
   assert.deepEqual((await readdir(join(directory, 'assets'))).sort(), ['.re-svg', 're-svg-icons.woff']);
 });
+
+test('warns about renamed exports only for existing wrappers', async t => {
+  const { directory, startDev } = await galleryFixture(t);
+  await mkdir(join(directory, 'icons'));
+  await writeFile(join(directory, 're-svg.config.json'), '{"inputDir":"icons"}');
+  const url = new URL('/api/config', await startDev(['dev']));
+  const save = async (componentName: string) => {
+    const { version } = await (await fetch(url)).json();
+    const contents = JSON.stringify({ inputDir: 'icons', react: { componentPath: 'Icon.tsx', componentName } });
+    const response = await fetch(url, {
+      method: 'POST', headers: { Origin: url.origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents, version })
+    });
+    assert.equal(response.status, 200);
+
+    return (await response.json()).warning;
+  };
+  assert.equal(await save('FirstIcon'), undefined);
+  const wrapper = join(directory, 'Icon.tsx');
+  await writeFile(wrapper, 'custom');
+  assert.equal(await save('FirstIcon'), undefined);
+  assert.match(await save('NewIcon'), /Copied JSX uses NewIcon.*export/);
+  assert.equal(await readFile(wrapper, 'utf8'), 'custom');
+});
