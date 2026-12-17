@@ -7,30 +7,23 @@ import type { IConfigFile, IGalleryHost } from '../gallery-host';
 
 export const useProjectConfig = (host: IGalleryHost) => {
     const [file, setFile] = useState<IConfigFile>();
-
     const [draft, setDraft] = useState<IConfigDraft>({});
-
-    const [dirty, setDirty] = useState(false);
-
-    const [loading, setLoading] = useState(true);
-
-    const [saving, setSaving] = useState(false);
-
+    const [isDirty, setIsDirty] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
+    const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState('');
-
     const [status, setStatus] = useState('');
-
     const [reload, setReload] = useState(0);
 
     const accept = (result: IConfigFile) => {
         setDraft(parseEditorConfig(result.contents));
         setFile(result);
-        setDirty(false);
+        setIsDirty(false);
     };
 
     useEffect(() => {
         const abort = new AbortController();
-        setLoading(true);
+        setIsLoading(true);
         setError('');
         setStatus('');
         host.loadConfig(abort.signal).then(result => {
@@ -43,7 +36,7 @@ export const useProjectConfig = (host: IGalleryHost) => {
             }
         }).finally(() => {
             if (!abort.signal.aborted) {
-                setLoading(false);
+                setIsLoading(false);
             }
         });
 
@@ -53,11 +46,11 @@ export const useProjectConfig = (host: IGalleryHost) => {
     const save = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
 
-        if (!file || loading || saving || !dirty) {
+        if (!file || isLoading || isSaving || !isDirty) {
             return;
         }
 
-        setSaving(true);
+        setIsSaving(true);
         setError('');
         setStatus('');
 
@@ -67,18 +60,18 @@ export const useProjectConfig = (host: IGalleryHost) => {
         } catch (reason) {
             setError(reason instanceof Error ? reason.message : String(reason));
         } finally {
-            setSaving(false);
+            setIsSaving(false);
         }
     };
 
     const update = (next: IConfigDraft) => {
         setDraft(next);
-        setDirty(true);
+        setIsDirty(true);
         setStatus('');
         setError('');
     };
 
     const handleReload = () => { setReload(count => { return count + 1; }); };
 
-    return { file, draft, dirty, loading, saving, error, status, setError, save, update, handleReload };
+    return { file, draft, isDirty, isLoading, isSaving, error, status, setError, save, update, handleReload };
 };

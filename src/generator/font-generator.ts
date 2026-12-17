@@ -2,9 +2,9 @@ import { toNamespacedPath } from 'node:path';
 
 import type { RunnerOptions } from '@denysvuika/fantasticon';
 
-import type { ResolvedGenerationConfig } from './generation-config';
+import type { ResolvedGenerationConfig } from '../config/generation-config';
 
-export async function discoverIcons(config: ResolvedGenerationConfig, allowEmpty: boolean) {
+export async function discoverIcons(config: ResolvedGenerationConfig, canBeEmpty: boolean) {
     const { generateFonts } = await import('@denysvuika/fantasticon');
     const { name, fontsUrl, fontTypes, assetTypes } = config;
     const inputDir = toNamespacedPath(config.inputDir);
@@ -20,7 +20,7 @@ export async function discoverIcons(config: ResolvedGenerationConfig, allowEmpty
         const result = await run([], []);
         ids = Object.keys(result.assetsIn);
     } catch (error) {
-        if (allowEmpty && error instanceof Error && error.message === 'No SVGs found in ' + inputDir) {
+        if (canBeEmpty && error instanceof Error && error.message === 'No SVGs found in ' + inputDir) {
             return { ids: [] };
         }
 

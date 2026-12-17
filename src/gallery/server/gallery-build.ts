@@ -1,13 +1,13 @@
 import { join } from 'node:path';
 
-import { reactIconName } from './react-files';
-import { fontPaths, readGalleryState } from './font-state';
-import { digest, readFileIfPresent } from './generated-assets';
-import { defaultCopyMode } from './gallery-copy';
-import { supportedFonts, type ResolvedGenerationConfig } from './generation-config';
+import { reactIconName } from '../../react/react-files';
+import { fontPaths, readGalleryState } from '../../generator/font-state';
+import { digest, readFileIfPresent } from '../../generator/generated-assets';
+import { defaultCopyMode } from '../gallery-copy';
+import { supportedFonts, type ResolvedGenerationConfig } from '../../config/generation-config';
 
-import type { IGalleryData } from './gallery/GalleryApp/GalleryApp.types';
-import type { IGalleryOptions } from './project-config';
+import type { IGalleryData } from '../GalleryApp/GalleryApp.types';
+import type { IGalleryOptions } from '../../config/project-config';
 
 export type GalleryConfig = ResolvedGenerationConfig & { gallery?: IGalleryOptions };
 

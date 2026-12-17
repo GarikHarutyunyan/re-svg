@@ -1,4 +1,4 @@
-import type { IIconFontConfig } from './index';
+import type { IIconFontConfig } from '../index';
 
 // The React editor imports these values too. Keep this module free of Node dependencies.
 export const supportedFonts = ['woff2', 'woff', 'ttf'] as const;

@@ -200,7 +200,7 @@ test('reviews and imports a renamed bulk SVG batch, then preserves its order acr
   const stylesheet = await styles.text();
   assert.doesNotMatch(stylesheet, /data:font/);
   assert.match(stylesheet, /grid-template-columns/);
-  assert.match(stylesheet, /config-editor/);
+  assert.match(stylesheet, /ConfigEditor/);
   const snapshot = await (await fetch(new URL('/api/gallery', url))).json();
   assert.ok(snapshot.state.codepoints['arrow-left']);
   assert.equal(snapshot.state.codepoints.base, previous.state.codepoints.base);
@@ -428,20 +428,14 @@ test('saves the selected config file and applies its settings to the running gal
   assert.equal((await (await fetch(endpoint)).json()).contents, externallyEdited);
 });
 
-test('demo generates sample icons in a temporary project without changing the working directory', async t => {
-  const { directory, startDev } = await galleryFixture(t);
-  const files = join(directory, 'temp');
-  await mkdir(files);
-  const url = await startDev(['demo'], { ...process.env, TEMP: files, TMP: files, TMPDIR: files });
-  const response = await fetch(new URL('/api/gallery', url));
-  assert.equal(response.status, 200);
-  const snapshot = await response.json();
-  assert.deepEqual(Object.keys(snapshot.state.codepoints).sort(), ['arrow-left', 'check', 'plus']);
-  assert.ok(snapshot.fontUrl.endsWith('.woff2'));
-  assert.equal(snapshot.copyMode, 'component');
-  assert.deepEqual(await readdir(directory), ['temp']);
-  const [project] = await readdir(files);
-  assert.match(await readFile(join(files, project, 'Icon.tsx'), 'utf8'), /export const Icon/);
+test('retired demo command is absent from help and fails without generating files', async t => {
+  const { directory } = await galleryFixture(t);
+  const run = (arg: string) => { return spawnSync(process.execPath, [cli, arg], { cwd: directory, encoding: 'utf8', timeout: 5000 }); };
+  assert.doesNotMatch(run('--help').stdout, /\bdemo\b/);
+  const result = run('demo');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /unknown command|too many arguments/i);
+  assert.deepEqual(await readdir(directory), []);
 });
 
 

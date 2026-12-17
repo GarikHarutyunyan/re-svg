@@ -1,0 +1,4 @@
+.IconGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .7rem; }
+.IconTile { display: flex; align-items: center; justify-content: center; flex-direction: column; min-height: 6rem; gap: .45rem; overflow-wrap: anywhere; }
+.AddTile { border: 1px dashed #36877d; color: #125951; background: #eaf6f3; }
+.Glyph { font-size: 1.5rem; line-height: 1; }

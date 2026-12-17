@@ -20,9 +20,7 @@ export const loadPreview = async (host: IGalleryHost, signal: AbortSignal) => {
 
 export const useGallery = (host: IGalleryHost) => {
     const [preview, setPreview] = useState<{ data: IGalleryData; face?: FontFace }>();
-
     const [request, setRequest] = useState(0);
-
     const [error, setError] = useState('');
 
     useEffect(() => {

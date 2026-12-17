@@ -1,0 +1,14 @@
+.ConfigEditor select:focus-visible { outline: 2px solid #197269; outline-offset: 2px; }
+.ConfigPath { margin: .4rem 0 1.25rem; color: #475569; overflow-wrap: anywhere; }
+.ConfigEditor label { display: block; margin: 1rem 0 .4rem; font-weight: 600; }
+.ConfigEditor select { font: inherit; max-width: 100%; padding: .4rem .6rem; border: 1px solid #cbd5df; border-radius: .4rem; color: inherit; background: #fff; }
+.ConfigActions { display: flex; flex-wrap: wrap; gap: .65rem; }
+.ConfigStatus { min-height: 1.5em; margin: .5rem 0; color: #125951; }
+.FormError { color: #a22c33; }
+.Confirm { background: #125951; color: #fff; border-color: #125951; }
+.ConfigEditor fieldset { border: 0; padding: 0; margin: 1rem 0; min-width: 0; }
+.ConfigEditor legend { font-weight: 600; }
+.ConfigEditor input { width: 100%; padding: .55rem .7rem; border: 1px solid #cbd5df; border-radius: .4rem; background: #fff; color: inherit; }
+.Formats label { display: inline-flex; align-items: center; gap: .35rem; margin: .6rem 1rem .6rem 0; }
+.Formats input { width: auto; accent-color: #197269; }
+.ConfigHelp { color: #475569; font-size: .9rem; max-width: 48rem; }

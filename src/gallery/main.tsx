@@ -6,10 +6,12 @@ import { GalleryApp } from './GalleryApp/GalleryApp';
 
 import './gallery.module.css';
 
-const editing = location.pathname === '/config';
+const isEditing = location.pathname === '/config';
+const isGallery = !isEditing;
+
 document.querySelector('nav a[href="' + location.pathname + '"]')?.setAttribute('aria-current', 'page');
 
 createRoot(document.getElementById('gallery')!).render(<>
-    {editing && <ConfigEditor host={host}/>}
-    {!editing && <GalleryApp host={host}/>}
+    {isEditing && <ConfigEditor host={host}/>}
+    {isGallery && <GalleryApp host={host}/>}
 </>);

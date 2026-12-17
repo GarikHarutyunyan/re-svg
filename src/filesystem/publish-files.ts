@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 import { replaceFile } from './atomic-file';
-import { readFileIfPresent, statIfPresent } from './generated-assets';
+import { readFileIfPresent, statIfPresent } from '../generator/generated-assets';
 
 export interface IFileChange {
     path: string;

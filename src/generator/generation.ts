@@ -5,11 +5,11 @@ import { assignCodepoints, parseCodepoints, withCodepointLock } from './codepoin
 import { discoverIcons } from './font-generator';
 import { fontPaths, nextGalleryState, parseGalleryState, warningForMissingMapping } from './font-state';
 import { checkAssetDestination, digest, parseAssetInventory, readFileIfPresent, serializeInventory, statIfPresent } from './generated-assets';
-import { createReactFiles, renderReactIconData } from './react-files';
-import { supportedFonts } from './generation-config';
+import { createReactFiles, renderReactIconData } from '../react/react-files';
+import { supportedFonts } from '../config/generation-config';
 
-import type { ResolvedGenerationConfig } from './generation-config';
-import type { IFileChange } from './publish-files';
+import type { ResolvedGenerationConfig } from '../config/generation-config';
+import type { IFileChange } from '../filesystem/publish-files';
 
 export async function withGenerationLocks<T>(config: ResolvedGenerationConfig, operation: () => Promise<T>) {
     const { inventoryPath, codepointsFile } = fontPaths(config);

@@ -1,4 +1,4 @@
-import type { GalleryCopyMode } from '../../gallery-copy';
+import type { GalleryCopyMode } from '../gallery-copy';
 
 export interface IConfigDraft {
     inputDir?: string;

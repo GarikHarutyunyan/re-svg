@@ -1,12 +1,12 @@
 import { useState, type ChangeEvent, type MouseEvent } from 'react';
 
-import { copyModes, defaultCopyMode, type GalleryCopyMode } from '../../gallery-copy';
-import { generationDefaults, supportedFonts } from '../../generation-config';
+import { copyModes, defaultCopyMode, type GalleryCopyMode } from '../gallery-copy';
+import { generationDefaults, supportedFonts } from '../../config/generation-config';
 import { useProjectConfig } from './useProjectConfig';
 
 import type { IGalleryHost } from '../gallery-host';
 
-import styles from '../gallery.module.css';
+import styles from './ConfigEditor.module.css';
 
 const copyModeLabels: Record<GalleryCopyMode, string> = {
     name: 'Raw icon name',
@@ -29,9 +29,9 @@ interface IConfigEditorProps {
 }
 
 export const ConfigEditor = ({ host }: IConfigEditorProps) => {
-    const { file, draft, dirty, loading, saving, error, status, setError, save, update, handleReload } = useProjectConfig(host);
+    const { file, draft, isDirty, isLoading, isSaving, error, status, setError, save, update, handleReload } = useProjectConfig(host);
 
-    const [picking, setPicking] = useState(false);
+    const [isPicking, setIsPicking] = useState(false);
 
     const fonts = draft.fontTypes ?? [...generationDefaults.fontTypes];
 
@@ -48,8 +48,8 @@ export const ConfigEditor = ({ host }: IConfigEditorProps) => {
     };
 
     const toggleFont = (event: ChangeEvent<HTMLInputElement>) => {
-        const { checked, value } = event.currentTarget;
-        const fontTypes = checked ? [...fonts, value] : fonts.filter(font => { return font !== value; });
+        const { checked: isChecked, value } = event.currentTarget;
+        const fontTypes = isChecked ? [...fonts, value] : fonts.filter(font => { return font !== value; });
         update({ ...draft, fontTypes });
     };
 
@@ -66,7 +66,7 @@ export const ConfigEditor = ({ host }: IConfigEditorProps) => {
             return;
         }
 
-        setPicking(true);
+        setIsPicking(true);
         setError('');
         try {
             const selected = await host.pickDirectory(String(draft[field] ?? '.'));
@@ -77,54 +77,71 @@ export const ConfigEditor = ({ host }: IConfigEditorProps) => {
         } catch (reason) {
             setError(reason instanceof Error ? reason.message : String(reason));
         } finally {
-            setPicking(false);
+            setIsPicking(false);
         }
     };
 
-    const busy = loading || saving || picking;
-    const reactEnabled = Boolean(draft.react?.componentPath);
+    const isBusy = isLoading || isSaving || isPicking;
+    const isReactEnabled = Boolean(draft.react?.componentPath);
 
-    return (<section className={styles['config-editor']} aria-labelledby="config-heading">
+    const isDisabled = !file || isBusy;
+    const isSaveDisabled = isDisabled || !isDirty;
+    const hasCss = isReactEnabled || draft.assetTypes?.length !== 0;
+    const copyMode = draft.gallery?.copyOnClick ?? defaultCopyMode;
+    const statusText = isLoading ? 'Loading config…' : status;
+    const saveLabel = isSaving ? 'Saving…' : 'Save changes';
+    const inputs = fields.map(field => {
+        const key = field.key;
+        const value = ('group' in field ? draft.react?.[field.key] : draft[field.key]) ?? '';
+        const isRequired = key === 'inputDir';
+        const canBrowse = Boolean(host.pickDirectory) && (isRequired || key === 'outputDir');
+        const browseLabel = 'Browse ' + field.label;
+
+        return (<div key={key}>
+          <label htmlFor={key}>{field.label}</label>
+          <input id={key} name={key} value={value} placeholder={field.placeholder} required={isRequired} onChange={handleFieldChange}/>
+          {canBrowse && <button type="button" aria-label={browseLabel} data-field={key} onClick={handlePickDirectory}>Browse</button>}
+        </div>);
+    });
+    const fontOptions = supportedFonts.map(font => {
+        const isChecked = fonts.includes(font);
+        const label = font.toUpperCase();
+
+        return <label key={font}><input type="checkbox" value={font} checked={isChecked} onChange={toggleFont}/> {label}</label>;
+    });
+    const copyOptions = copyModes.map(mode => {
+        return <option key={mode} value={mode}>{copyModeLabels[mode]}</option>;
+    });
+
+    return (<section className={styles.ConfigEditor} aria-labelledby="config-heading">
       <h2 id="config-heading">Project config</h2>
-      {file && <p className={styles['config-path']}><code>{file.path}</code></p>}
+      {file && <p className={styles.ConfigPath}><code>{file.path}</code></p>}
       <form onSubmit={save}>
-        <fieldset disabled={!file || busy}>
+        <fieldset disabled={isDisabled}>
           <legend>Generation settings</legend>
-          <p className={styles['config-help']}>Paste a folder path. The input folder must exist. Generation creates missing output folders. Relative paths start at the config file. Leave the output folder blank to use the default in the directory where you started the gallery.</p>
-          {fields.map(field => {
-              const key = field.key;
-              const value = 'group' in field ? draft.react?.[field.key] : draft[field.key];
-              const folder = key === 'inputDir' || key === 'outputDir';
-              return (<div key={key}>
-                <label htmlFor={key}>{field.label}</label>
-                <input id={key} name={key} value={value ?? ''} placeholder={field.placeholder}
-                    required={key === 'inputDir'} onChange={handleFieldChange}/>
-                {folder && host.pickDirectory && <button type="button" aria-label={'Browse ' + field.label} data-field={key} onClick={handlePickDirectory}>Browse</button>}
-              </div>);
-          })}
-          <fieldset className={styles.formats}>
+          <p className={styles.ConfigHelp}>Paste a folder path. The input folder must exist. Generation creates missing output folders. Relative paths start at the config file. Leave the output folder blank to use the default in the directory where you started the gallery.</p>
+          {inputs}
+          <fieldset className={styles.Formats}>
             <legend>Font formats and stylesheet</legend>
-            {supportedFonts.map(font => {
-                return <label key={font}><input type="checkbox" value={font} checked={fonts.includes(font)} onChange={toggleFont}/> {font.toUpperCase()}</label>;
-            })}
-            <label><input type="checkbox" checked={reactEnabled || draft.assetTypes?.length !== 0}
-                disabled={reactEnabled} onChange={toggleCss}/> CSS</label>
+            {fontOptions}
+            <label><input type="checkbox" checked={hasCss}
+                disabled={isReactEnabled} onChange={toggleCss}/> CSS</label>
             <button type="button" onClick={resetFormats}>Use defaults</button>
           </fieldset>
-          <p className={styles['config-help']}>Defaults are WOFF2 and CSS. React requires CSS. Use .tsx for TypeScript or .jsx for JavaScript. Existing React component files keep your edits. Update their imports when changing asset paths.</p>
+          <p className={styles.ConfigHelp}>Defaults are WOFF2 and CSS. React requires CSS. Use .tsx for TypeScript or .jsx for JavaScript. Existing React component files keep your edits. Update their imports when changing asset paths.</p>
           <label htmlFor="copy-on-click">Copy on click</label>
-          <select id="copy-on-click" name="copyOnClick" value={draft.gallery?.copyOnClick ?? defaultCopyMode} onChange={handleFieldChange}>
-            {copyModes.map(mode => { return <option key={mode} value={mode}>{copyModeLabels[mode]}</option>; })}
+          <select id="copy-on-click" name="copyOnClick" value={copyMode} onChange={handleFieldChange}>
+            {copyOptions}
           </select>
         </fieldset>
-        {file?.warning && <p role="alert" className={styles['form-error']}>{file.warning}</p>}
-        {error && <p role="alert" className={styles['form-error']}>{error}</p>}
-        <p className={styles['config-status']} role="status">{loading && 'Loading config…'}{!loading && status}</p>
-        <div className={styles['config-actions']}>
-          <button className={styles['confirm']} type="submit" disabled={!file || busy || !dirty}>
-            {saving && 'Saving…'}{!saving && 'Save changes'}
+        {file?.warning && <p role="alert" className={styles.FormError}>{file.warning}</p>}
+        {error && <p role="alert" className={styles.FormError}>{error}</p>}
+        <p className={styles.ConfigStatus} role="status">{statusText}</p>
+        <div className={styles.ConfigActions}>
+          <button className={styles.Confirm} type="submit" disabled={isSaveDisabled}>
+            {saveLabel}
           </button>
-          <button type="button" disabled={busy} onClick={handleReload}>Reload from disk</button>
+          <button type="button" disabled={isBusy} onClick={handleReload}>Reload from disk</button>
         </div>
       </form>
     </section>);

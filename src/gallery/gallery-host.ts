@@ -1,5 +1,5 @@
 import type { IGalleryData } from './GalleryApp/GalleryApp.types';
-import type { IUpload, IUploadReview } from '../gallery-import';
+import type { IUpload, IUploadReview } from './server/gallery-import';
 
 export interface IConfigFile {
     path: string;

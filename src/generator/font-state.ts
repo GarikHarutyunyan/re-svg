@@ -4,7 +4,7 @@ import { extname, isAbsolute, join, relative, sep } from 'node:path';
 
 import { parseAssetInventory, readFileIfPresent } from './generated-assets';
 
-import type { ResolvedGenerationConfig } from './generation-config';
+import type { ResolvedGenerationConfig } from '../config/generation-config';
 
 export function fontPaths(config: Pick<ResolvedGenerationConfig, 'outputDir' | 'name' | 'codepointsFile'>) {
     const { outputDir, name } = config;
@@ -14,9 +14,9 @@ export function fontPaths(config: Pick<ResolvedGenerationConfig, 'outputDir' | '
     }
 
     const stateRoot = join(outputDir, '.re-svg');
-    const portableName = /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/i.test(name)
+    const isPortableName = /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/i.test(name)
         && !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(name);
-    const stateName = portableName ? name : `~${createHash('sha256').update(name, 'utf16le').digest('hex')}`;
+    const stateName = isPortableName ? name : `~${createHash('sha256').update(name, 'utf16le').digest('hex')}`;
     const stateDir = join(stateRoot, stateName);
     const defaultMapping = join(stateDir, 'codepoints.json');
     const codepointsFile = config.codepointsFile ?? defaultMapping;
