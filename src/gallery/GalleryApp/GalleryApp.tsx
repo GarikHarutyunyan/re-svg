@@ -1,10 +1,10 @@
 import clsx from 'clsx';
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 
-import { IconGrid } from '../IconGrid/IconGrid';
-import { UploadDialog } from '../UploadDialog/UploadDialog';
 import { galleryCopyText } from '../gallery-copy';
 import { Icon as FontIcon } from '../../react';
+import { IconGrid } from '../IconGrid/IconGrid';
+import { UploadDialog } from '../UploadDialog/UploadDialog';
 
 import { useGallery } from './useGallery';
 

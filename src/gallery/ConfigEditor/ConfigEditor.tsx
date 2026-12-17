@@ -48,8 +48,8 @@ export const ConfigEditor = ({ host }: IConfigEditorProps) => {
     };
 
     const toggleFont = (event: ChangeEvent<HTMLInputElement>) => {
-        const { checked, value } = event.currentTarget;
-        const fontTypes = checked ? [...fonts, value] : fonts.filter(font => { return font !== value; });
+        const { checked: isChecked, value } = event.currentTarget;
+        const fontTypes = isChecked ? [...fonts, value] : fonts.filter(font => { return font !== value; });
         update({ ...draft, fontTypes });
     };
 
