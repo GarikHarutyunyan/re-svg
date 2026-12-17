@@ -1,4 +1,4 @@
-import { validateFormats } from '../../generation-config';
+import { validateFormats } from '../../config/generation-config';
 
 import type { IConfigDraft } from './ConfigEditor.types';
 

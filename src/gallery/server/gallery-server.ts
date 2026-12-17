@@ -4,14 +4,14 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import { join, resolve } from 'node:path';
 
-import { digest } from './generated-assets';
-import { replaceFile } from './atomic-file';
-import { resolveReactPaths } from './react-files';
+import { digest } from '../../generator/generated-assets';
+import { replaceFile } from '../../filesystem/atomic-file';
+import { resolveReactPaths } from '../../react/react-files';
 import { buildGallery, type GalleryConfig } from './gallery-build';
 import { importUploads, reviewUploads, type IUpload } from './gallery-import';
-import { getMappingWarning } from './font-state';
-import { generationDefaults, resolveGenerationConfig } from './generation-config';
-import { configFilename, parseProjectConfig, readProjectConfig, type IProjectConfig } from './project-config';
+import { getMappingWarning } from '../../generator/font-state';
+import { generationDefaults, resolveGenerationConfig } from '../../config/generation-config';
+import { configFilename, parseProjectConfig, readProjectConfig, type IProjectConfig } from '../../config/project-config';
 
 const host = '127.0.0.1';
 const shell = { file: 'index.html', type: 'text/html; charset=utf-8' };
@@ -159,26 +159,26 @@ export async function startGallery(configPath?: string): Promise<string> {
                 return response.end();
             }
 
-            return response.end(isFont ? resource.bytes : await readFile(join(__dirname, 'gallery-assets', resource.file)));
+            return response.end(isFont ? resource.bytes : await readFile(join(__dirname, '../../gallery-assets', resource.file)));
         }
 
         if (url === '/api/gallery' && method === 'GET') {
             return json(response, 200, current.props);
         }
 
-        const editing = url === '/api/config';
+        const isEditing = url === '/api/config';
 
-        if (editing && method === 'GET') {
+        if (isEditing && method === 'GET') {
             const contents = await readFile(filename, 'utf8');
             return json(response, 200, { path: filename, contents, version: digest(contents), warning: await getMappingWarning(config) });
         }
 
-        if (!editing && url !== '/api/review' && url !== '/api/import') {
+        if (!isEditing && url !== '/api/review' && url !== '/api/import') {
             return response.writeHead(404).end();
         }
 
         if (method !== 'POST') {
-            return response.writeHead(405, { Allow: editing ? 'GET, POST' : 'POST' }).end();
+            return response.writeHead(405, { Allow: isEditing ? 'GET, POST' : 'POST' }).end();
         }
 
         if (headers.origin !== 'http://' + authority) {
@@ -189,9 +189,9 @@ export async function startGallery(configPath?: string): Promise<string> {
             return json(response, 415, { error: 'Send data as JSON.' });
         }
 
-        const payload = await readJson(request, editing ? maxConfigBody : maxBody);
+        const payload = await readJson(request, isEditing ? maxConfigBody : maxBody);
 
-        if (editing) {
+        if (isEditing) {
             const { contents, version } = (payload ?? {}) as Record<string, unknown>;
 
             if (typeof contents !== 'string' || typeof version !== 'string') {

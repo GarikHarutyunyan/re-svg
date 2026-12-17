@@ -1,16 +1,17 @@
+import clsx from 'clsx';
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 
 import { IconGrid } from '../IconGrid/IconGrid';
 import { UploadDialog } from '../UploadDialog/UploadDialog';
-import { galleryCopyText } from '../../gallery-copy';
+import { galleryCopyText } from '../gallery-copy';
 import { Icon as FontIcon } from '../../react';
 
 import { useGallery } from './useGallery';
 
 import type { IGalleryHost } from '../gallery-host';
-import type { IUpload, IUploadReview } from '../../gallery-import';
+import type { IUpload, IUploadReview } from '../server/gallery-import';
 
-import styles from '../gallery.module.css';
+import styles from './GalleryApp.module.css';
 
 interface IGalleryProps {
     host: IGalleryHost;
@@ -22,17 +23,11 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
     const picker = useRef<HTMLInputElement>(null);
 
     const [uploads, setUploads] = useState<IUpload[]>([]);
-
     const [review, setReview] = useState<IUploadReview[]>([]);
-
     const [warning, setWarning] = useState('');
-
-    const [dragging, setDragging] = useState(false);
-
-    const [busy, setBusy] = useState(false);
-
+    const [isDragging, setIsDragging] = useState(false);
+    const [isBusy, setIsBusy] = useState(false);
     const [error, setError] = useState('');
-
     const [feedback, setFeedback] = useState('');
 
     useEffect(() => {
@@ -55,6 +50,7 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
                     }
                 });
         }, 150);
+
         return () => {
             clearTimeout(timer);
             abort.abort();
@@ -62,7 +58,7 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
     }, [uploads, host]);
 
     const select = async (files: FileList) => {
-        if (!files.length || busy) {
+        if (!files.length || isBusy) {
             return;
         }
 
@@ -93,7 +89,7 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
         }
 
         event.preventDefault();
-        setDragging(false);
+        setIsDragging(false);
 
         if (!uploads.length) {
             void select(event.dataTransfer.files);
@@ -108,7 +104,7 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
     };
 
     const confirm = async () => {
-        setBusy(true);
+        setIsBusy(true);
         setError('');
         try {
             const result = await host.importIcons(uploads);
@@ -126,13 +122,15 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
             setError(reason instanceof Error ? reason.message : String(reason));
         }
         finally {
-            setBusy(false);
+            setIsBusy(false);
         }
     };
 
     if (!data) {
+        const isLoading = !loadError;
+
         return (<div role="status">
-            {!loadError && 'Loading gallery...'}
+            {isLoading && 'Loading gallery...'}
             {loadError && <>{loadError} <button type="button" onClick={refresh}>Retry</button></>}
         </div>);
     }
@@ -155,13 +153,13 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
     const handleDragOver = (event: DragEvent<HTMLElement>) => {
         if (!uploads.length && event.dataTransfer.types.includes('Files')) {
             event.preventDefault();
-            setDragging(true);
+            setIsDragging(true);
         }
     };
 
     const handleDragLeave = (event: DragEvent<HTMLElement>) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-            setDragging(false);
+            setIsDragging(false);
         }
     };
 
@@ -186,15 +184,18 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
     const renderIcon = (id: string) => { return family && <FontIcon iconName={id} codepoints={state.codepoints} fontFamily={family}/>; };
 
     const iconCount = icons.length + ' ' + (icons.length === 1 ? 'icon' : 'icons');
-    return (<section aria-label="Generated icons" className={[styles.gallery, dragging && styles['is-dragging']].filter(Boolean).join(' ')} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={drop}>
-      <div className={styles['gallery-toolbar']}>
+    const summary = feedback || iconCount;
+    const galleryClassName = clsx(styles.Gallery, isDragging && styles.IsDragging);
+
+    return (<section aria-label="Generated icons" className={galleryClassName} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={drop}>
+      <div className={styles.GalleryToolbar}>
         <h2>Icons</h2>
-        <p aria-live="polite">{feedback || iconCount}</p>
+        <p aria-live="polite">{summary}</p>
       </div>
       {loadError && <p role="alert">SVGs saved. Gallery refresh failed. {loadError} <button type="button" onClick={refresh}>Retry refresh</button></p>}
-      {fontWarning && <p role="alert" className={styles['form-error']}>{fontWarning}</p>}
+      {fontWarning && <p role="alert" className={styles.FormError}>{fontWarning}</p>}
       <input ref={picker} type="file" accept=".svg,image/svg+xml" multiple hidden onChange={handleFileChange}/>
       <IconGrid icons={icons} onAdd={handleAdd} onCopy={copy} renderIcon={renderIcon}/>
-      <UploadDialog uploads={uploads} review={review} warning={warning} busy={busy} error={error} onRename={handleRename} onRemove={handleRemove} onCancel={handleCancel} onConfirm={confirm}/>
+      <UploadDialog uploads={uploads} review={review} warning={warning} isBusy={isBusy} error={error} onRename={handleRename} onRemove={handleRemove} onCancel={handleCancel} onConfirm={confirm}/>
     </section>);
 };

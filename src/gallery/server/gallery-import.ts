@@ -4,13 +4,13 @@ import { basename, extname, join, relative, resolve } from 'node:path';
 
 import { parser } from 'sax';
 
-import { planGeneration, withGenerationLocks } from './generation';
-import { iconId } from './icon-id';
-import { publishFiles } from './publish-files';
-import { reactIconName } from './react-files';
+import { planGeneration, withGenerationLocks } from '../../generator/generation';
+import { iconId } from '../../generator/icon-id';
+import { publishFiles } from '../../filesystem/publish-files';
+import { reactIconName } from '../../react/react-files';
 
-import type { IIconFontConfig } from './index';
-import type { ResolvedGenerationConfig } from './generation-config';
+import type { IIconFontConfig } from '../../index';
+import type { ResolvedGenerationConfig } from '../../config/generation-config';
 
 export interface IUpload {
     original: string;

@@ -1,0 +1,5 @@
+.Gallery { outline: 2px solid transparent; outline-offset: .55rem; border-radius: .35rem; }
+.Gallery.IsDragging { outline-color: #197269; }
+.GalleryToolbar { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin: 0 0 .85rem; }
+.GalleryToolbar p { margin: 0; color: #475569; }
+.FormError { color: #a22c33; }

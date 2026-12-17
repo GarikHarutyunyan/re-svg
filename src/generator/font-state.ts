@@ -4,7 +4,7 @@ import { extname, isAbsolute, join, relative, sep } from 'node:path';
 
 import { parseAssetInventory, readFileIfPresent } from './generated-assets';
 
-import type { ResolvedGenerationConfig } from './generation-config';
+import type { ResolvedGenerationConfig } from '../config/generation-config';
 
 export function fontPaths(config: Pick<ResolvedGenerationConfig, 'outputDir' | 'name' | 'codepointsFile'>) {
     const { outputDir, name } = config;

@@ -4,7 +4,7 @@ Turn a folder of SVGs into typed icons for React. Generate an icon font and an e
 
 ## Try the gallery
 
-Run `npx --package re-svg-pack icon-gen demo` and open the printed URL. The demo generates three sample icons in a temporary project. Try browsing icons, copying JSX, or importing an SVG. The CLI prints the temporary project path so you can inspect the generated component and assets. Press Ctrl+C to stop the gallery.
+Follow the React quickstart below, then run `npx icon-gen dev` from your project root and open the printed URL. Press Ctrl+C to stop the gallery.
 
 ## React quickstart
 

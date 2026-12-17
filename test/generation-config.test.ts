@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { resolveGenerationConfig } from '../src/generation-config';
+import { resolveGenerationConfig } from '../src/config/generation-config';
 import { generateIconFont } from '../src/index';
 
 const paths = { inputDir: 'icons', outputDir: 'assets' };

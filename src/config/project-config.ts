@@ -1,9 +1,9 @@
 import { promises as fs } from 'fs';
 import { dirname, resolve } from 'path';
 
-import { copyModes, type GalleryCopyMode } from './gallery-copy';
+import { copyModes, type GalleryCopyMode } from '../gallery/gallery-copy';
 
-import type { IIconFontConfig } from './index';
+import type { IIconFontConfig } from '../index';
 
 export const configFilename = 're-svg.config.json';
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { galleryCopyText } from '../src/gallery-copy';
+import { galleryCopyText } from '../src/gallery/gallery-copy';
 
 test('copies the ID, the exported IconName reference, or the configured JSX component', () => {
   const names = { ArrowLeft: 'arrow-left' };

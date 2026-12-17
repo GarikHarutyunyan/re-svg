@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
-import { importUploads } from '../src/gallery-import';
-import { resolveGenerationConfig } from '../src/generation-config';
+import { importUploads } from '../src/gallery/server/gallery-import';
+import { resolveGenerationConfig } from '../src/config/generation-config';
 import { generateIconFont } from '../src/index';
-import { publishFiles } from '../src/publish-files';
+import { publishFiles } from '../src/filesystem/publish-files';
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
 

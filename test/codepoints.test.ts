@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
-import { assignCodepoints, readCodepoints, withCodepointLock } from '../src/codepoints.js';
-import { warningForMissingMapping } from '../src/font-state.js';
+import { assignCodepoints, readCodepoints, withCodepointLock } from '../src/generator/codepoints.js';
+import { warningForMissingMapping } from '../src/generator/font-state.js';
 import { generateIconFont } from '../src/index.js';
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';

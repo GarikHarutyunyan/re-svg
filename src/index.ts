@@ -1,8 +1,8 @@
 import { promises as fs } from 'node:fs';
 
-import { resolveGenerationConfig } from './generation-config';
-import { planGeneration, withGenerationLocks } from './generation';
-import { publishFiles } from './publish-files';
+import { resolveGenerationConfig } from './config/generation-config';
+import { planGeneration, withGenerationLocks } from './generator/generation';
+import { publishFiles } from './filesystem/publish-files';
 
 export interface IIconFontConfig {
     inputDir: string;
