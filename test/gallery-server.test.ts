@@ -11,6 +11,17 @@ import { test, type TestContext } from 'node:test';
 const cli = join(__dirname, '../../../lib/cli.js');
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
 
+async function reviewAndSend(url: URL, options: RequestInit) {
+  if (url.pathname === '/api/import') {
+    const review = await fetch(new URL('/api/review', url), options);
+    if (!review.ok) { return review; }
+    const { version } = await review.json();
+    options.headers = { ...options.headers, 'If-Match': version };
+  }
+
+  return fetch(url, options);
+}
+
 async function galleryFixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 're-svg-gallery-'));
   let stopServer: (() => Promise<void>) | undefined;
@@ -101,7 +112,7 @@ test('loads a custom gallery config and resolves its paths relative to that file
   assert.equal(gallery.copyMode, 'name');
   assert.equal(gallery.componentName, undefined);
 
-  const imported = await fetch(new URL('/api/import', url), {
+  const imported = await reviewAndSend(new URL('/api/import', url), {
     method: 'POST', headers: { 'Content-Type': 'application/json', Origin: new URL(url).origin },
     body: JSON.stringify([{ original: 'check.svg', name: 'check', svg }])
   });
@@ -143,7 +154,7 @@ test('reviews and imports a renamed bulk SVG batch, then preserves its order acr
   const url = await startDev(['dev']);
   const origin = new URL(url).origin;
 
-  const request = (path: string, uploads: unknown, source = origin) => { return fetch(new URL(path, url), {
+  const request = (path: string, uploads: unknown, source = origin) => { return reviewAndSend(new URL(path, url), {
     method: 'POST', headers: { 'Content-Type': 'application/json', Origin: source },
     body: JSON.stringify(uploads), signal: AbortSignal.timeout(10000)
   }); };
@@ -189,7 +200,7 @@ test('reviews and imports a renamed bulk SVG batch, then preserves its order acr
   const stylesheet = await styles.text();
   assert.doesNotMatch(stylesheet, /data:font/);
   assert.match(stylesheet, /grid-template-columns/);
-  assert.match(stylesheet, /config-editor/);
+  assert.match(stylesheet, /ConfigEditor/);
   const snapshot = await (await fetch(new URL('/api/gallery', url))).json();
   assert.ok(snapshot.state.codepoints['arrow-left']);
   assert.equal(snapshot.state.codepoints.base, previous.state.codepoints.base);
@@ -235,7 +246,7 @@ test('gallery imports preserve customized wrappers and glyphs with only the requ
   assert.equal(original.base, 0xf101);
   await writeFile(join(directory, 'Icon.tsx'), 'invalid React source !!!');
   const url = await startDev(['dev']);
-  const response = await fetch(new URL('/api/import', url), {
+  const response = await reviewAndSend(new URL('/api/import', url), {
     method: 'POST', headers: { 'Content-Type': 'application/json', Origin: new URL(url).origin },
     body: JSON.stringify([{ original: 'add.svg', name: 'add', svg }])
   });
@@ -265,7 +276,7 @@ test('gallery checks live output ownership before publishing uploads or state', 
   const original = '{"name":"app","private":true}';
   await writeFile(filename, original);
   const url = await startDev(['dev']);
-  const response = await fetch(new URL('/api/import', url), {
+  const response = await reviewAndSend(new URL('/api/import', url), {
     method: 'POST', headers: { Origin: new URL(url).origin, 'Content-Type': 'application/json' },
     body: JSON.stringify([{ original: 'new.svg', name: 'new', svg }])
   });
@@ -291,7 +302,7 @@ test('gallery warns on config save and upload review until the old mapping is re
   assert.equal(file.warning, undefined);
 
   const post = async (path: string, body: unknown) => {
-    const response = await fetch(new URL(path, url), {
+    const response = await reviewAndSend(new URL(path, url), {
       method: 'POST', headers: { Origin: new URL(url).origin, 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });
@@ -372,7 +383,17 @@ test('saves the selected config file and applies its settings to the running gal
   }
   assert.equal(await readFile(filename, 'utf8'), initial);
 
+  const batch = JSON.stringify([{ original: 'new.svg', name: 'new', svg }]);
+  const headers = { Origin: origin, 'Content-Type': 'application/json' };
+  const review = await fetch(new URL('/api/review', url), { method: 'POST', headers, body: batch });
+  const { version } = await review.json();
+  const approve = (token: string) => {
+    return fetch(new URL('/api/import', url), { method: 'POST', headers: { ...headers, 'If-Match': token }, body: batch });
+  };
   const saved = await save(updated);
+  assert.equal((await approve(version)).status, 409);
+  assert.deepEqual(await readdir(join(settings, 'icons')), []);
+  assert.deepEqual(await readdir(join(settings, 'new-icons')), []);
   assert.equal(saved.status, 200, await saved.clone().text());
   const written = await saved.json() as { contents: string; version: string };
   assert.equal(written.contents, updated);
@@ -387,7 +408,7 @@ test('saves the selected config file and applies its settings to the running gal
 
   assert.equal(await readFile(join(settings, 'new-assets', '.re-svg/new-font/codepoints.json'), 'utf8').catch(error => { return error.code; }), 'ENOENT');
 
-  const imported = await fetch(new URL('/api/import', url), {
+  const imported = await reviewAndSend(new URL('/api/import', url), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: origin },
     body: JSON.stringify([{ original: 'added.svg', name: 'added', svg }]),
@@ -400,25 +421,21 @@ test('saves the selected config file and applies its settings to the running gal
 
   const externallyEdited = updated.replace('new-font', 'another-font');
   await writeFile(filename, externallyEdited);
+  assert.equal((await approve(written.version)).status, 409);
+  assert.deepEqual(await readdir(join(settings, 'new-icons')), ['added.svg']);
   assert.equal((await save(initial, written.version)).status, 409);
   assert.equal(await readFile(filename, 'utf8'), externallyEdited);
   assert.equal((await (await fetch(endpoint)).json()).contents, externallyEdited);
 });
 
-test('demo generates sample icons in a temporary project without changing the working directory', async t => {
-  const { directory, startDev } = await galleryFixture(t);
-  const files = join(directory, 'temp');
-  await mkdir(files);
-  const url = await startDev(['demo'], { ...process.env, TEMP: files, TMP: files, TMPDIR: files });
-  const response = await fetch(new URL('/api/gallery', url));
-  assert.equal(response.status, 200);
-  const snapshot = await response.json();
-  assert.deepEqual(Object.keys(snapshot.state.codepoints).sort(), ['arrow-left', 'check', 'plus']);
-  assert.ok(snapshot.fontUrl.endsWith('.woff2'));
-  assert.equal(snapshot.copyMode, 'component');
-  assert.deepEqual(await readdir(directory), ['temp']);
-  const [project] = await readdir(files);
-  assert.match(await readFile(join(files, project, 'Icon.tsx'), 'utf8'), /export const Icon/);
+test('retired demo command is absent from help and fails without generating files', async t => {
+  const { directory } = await galleryFixture(t);
+  const run = (arg: string) => { return spawnSync(process.execPath, [cli, arg], { cwd: directory, encoding: 'utf8', timeout: 5000 }); };
+  assert.doesNotMatch(run('--help').stdout, /\bdemo\b/);
+  const result = run('demo');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /unknown command|too many arguments/i);
+  assert.deepEqual(await readdir(directory), []);
 });
 
 
@@ -437,10 +454,34 @@ test('saves explicit empty companion assets and imports without restoring defaul
   assert.equal(saved.status, 200, await saved.clone().text());
   assert.deepEqual(JSON.parse(await readFile(filename, 'utf8')).assetTypes, []);
   assert.deepEqual((await readdir(directory)).sort(), ['icons', 're-svg.config.json']);
-  const response = await fetch(new URL('/api/import', url), {
+  const response = await reviewAndSend(new URL('/api/import', url), {
     method: 'POST', headers: { Origin: new URL(url).origin, 'Content-Type': 'application/json' },
     body: JSON.stringify([{ original: 'check.svg', name: 'check', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>' }])
   });
   assert.equal(response.status, 200, await response.clone().text());
   assert.deepEqual((await readdir(join(directory, 'assets'))).sort(), ['.re-svg', 're-svg-icons.woff']);
+});
+
+test('warns about renamed exports only for existing wrappers', async t => {
+  const { directory, startDev } = await galleryFixture(t);
+  await mkdir(join(directory, 'icons'));
+  await writeFile(join(directory, 're-svg.config.json'), '{"inputDir":"icons"}');
+  const url = new URL('/api/config', await startDev(['dev']));
+  const save = async (componentName: string) => {
+    const { version } = await (await fetch(url)).json();
+    const contents = JSON.stringify({ inputDir: 'icons', react: { componentPath: 'Icon.tsx', componentName } });
+    const response = await fetch(url, {
+      method: 'POST', headers: { Origin: url.origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents, version })
+    });
+    assert.equal(response.status, 200);
+
+    return (await response.json()).warning;
+  };
+  assert.equal(await save('FirstIcon'), undefined);
+  const wrapper = join(directory, 'Icon.tsx');
+  await writeFile(wrapper, 'custom');
+  assert.equal(await save('FirstIcon'), undefined);
+  assert.match(await save('NewIcon'), /Copied JSX uses NewIcon.*export/);
+  assert.equal(await readFile(wrapper, 'utf8'), 'custom');
 });

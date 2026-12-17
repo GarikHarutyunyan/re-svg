@@ -21,7 +21,7 @@ export function reactIconName(id: string): string {
         : `Icon${pascalCase || Array.from(id, char => { return char.codePointAt(0)!.toString(16); }).join('_') || 'Empty'}`;
 }
 
-export function renderReactIconData(fontFamily: string, codepoints: Readonly<Record<string, number>>, typescript: boolean): string {
+export function renderReactIconData(fontFamily: string, codepoints: Readonly<Record<string, number>>, isTypeScript: boolean): string {
     const iconNames = new Map<string, string>();
     for (const id of Object.keys(codepoints)) {
         const key = reactIconName(id);
@@ -36,7 +36,7 @@ export function renderReactIconData(fontFamily: string, codepoints: Readonly<Rec
     const names = JSON.stringify(Object.fromEntries(iconNames), null, 2);
     return [
         dataHeader,
-        `export const IconName = Object.freeze(${names}${typescript ? ' as const' : ''});`,
+        `export const IconName = Object.freeze(${names}${isTypeScript ? ' as const' : ''});`,
         `export const codepoints = ${JSON.stringify(codepoints, null, 2)};`,
         `export const fontFamily = ${JSON.stringify(fontFamily)};`,
         ''
@@ -54,18 +54,18 @@ export function resolveReactPaths(componentPath: string, outputDir: string, font
         throw new Error('The React component path must end in .tsx or .jsx.');
     }
 
-    const typescript = extension === '.tsx';
-    const dataExtension = typescript ? 'icon-data.ts' : 'icon-data.js';
+    const isTypeScript = extension === '.tsx';
+    const dataExtension = isTypeScript ? 'icon-data.ts' : 'icon-data.js';
     const dataPath = join(outputDir, `${fontFamily}.${dataExtension}`);
     const cssImport = JSON.stringify(importPath(componentPath, join(outputDir, `${fontFamily}.css`)));
     const dataImport = JSON.stringify(importPath(componentPath, join(outputDir, `${fontFamily}.icon-data.js`)));
-    return { typescript, dataExtension, dataPath, cssImport, dataImport };
+    return { isTypeScript, dataExtension, dataPath, cssImport, dataImport };
 }
 
 export function createReactFiles(componentPath: string, outputDir: string, fontFamily: string, codepoints: Readonly<Record<string, number>>, componentName: string) {
-    const { typescript, dataExtension, dataPath, cssImport, dataImport } =
+    const { isTypeScript, dataExtension, dataPath, cssImport, dataImport } =
         resolveReactPaths(componentPath, outputDir, fontFamily, componentName);
-    const data = renderReactIconData(fontFamily, codepoints, typescript);
+    const data = renderReactIconData(fontFamily, codepoints, isTypeScript);
     const renderer = componentName === 'ReIcon' ? 'ReIconRenderer' : 'ReIcon';
     const localName = componentName === 'React' ? 'LocalIcon' : componentName;
     const declaration = localName === componentName ? 'export const' : 'const';
@@ -76,7 +76,7 @@ export function createReactFiles(componentPath: string, outputDir: string, fontF
         '// To keep using a moved file, update the configured component path and its relative CSS and data imports.',
         '// Changing the configured component name only affects a new scaffold. Rename existing exports in this file.',
         "import * as React from 'react';",
-        typescript
+        isTypeScript
             ? `import { Icon as ${renderer}, type IIconProps as BaseIconProps } from 're-svg-pack/react';`
             : `import { Icon as ${renderer} } from 're-svg-pack/react';`,
         `import { IconName, codepoints, fontFamily } from ${dataImport};`,
@@ -84,13 +84,13 @@ export function createReactFiles(componentPath: string, outputDir: string, fontF
         '',
         'export { IconName };',
         '',
-        ...(typescript ? [
+        ...(isTypeScript ? [
             'export interface IIconProps extends Omit<BaseIconProps, "iconName" | "codepoints" | "fontFamily"> {',
             '  iconName: (typeof IconName)[keyof typeof IconName];',
             '}',
             ''
         ] : []),
-        typescript
+        isTypeScript
             ? `${declaration} ${localName} = (props: IIconProps): React.ReactElement => {`
             : `${declaration} ${localName} = (props) => {`,
         `  return <${renderer} {...props} codepoints={codepoints} fontFamily={fontFamily} />;`,

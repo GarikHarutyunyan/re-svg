@@ -1,4 +1,5 @@
-import styles from '../gallery.module.css';
+import clsx from 'clsx';
+import styles from './IconGrid.module.css';
 
 import type { MouseEvent, ReactNode } from 'react';
 
@@ -18,16 +19,22 @@ export const IconGrid = ({ icons, onAdd, onCopy, renderIcon }: IIconGridProps) =
         }
     };
 
-    return (<div className={styles['icon-grid']}>
-      <button className={[styles['icon-tile'], styles['add-tile']].join(' ')} type="button" aria-label="Add SVG icons" onClick={onAdd}>
-        <span className={styles['glyph']} aria-hidden="true">+</span>
-        <span>Add SVGs</span>
-      </button>
-      {icons.map(id => {
-            return (<button className={styles['icon-tile']} key={id} type="button" data-icon={id} onClick={handleCopy} title={`Copy ${id}`}>
-          <span className={styles['glyph']} aria-hidden="true">{renderIcon(id)}</span>
+    const addClassName = clsx(styles.IconTile, styles.AddTile);
+    const tiles = icons.map(id => {
+        const title = `Copy ${id}`;
+        const glyph = renderIcon(id);
+
+        return (<button className={styles.IconTile} key={id} type="button" data-icon={id} onClick={handleCopy} title={title}>
+          <span className={styles.Glyph} aria-hidden="true">{glyph}</span>
           <span>{id}</span>
         </button>);
-        })}
+    });
+
+    return (<div className={styles.IconGrid}>
+      <button className={addClassName} type="button" aria-label="Add SVG icons" onClick={onAdd}>
+        <span className={styles.Glyph} aria-hidden="true">+</span>
+        <span>Add SVGs</span>
+      </button>
+      {tiles}
     </div>);
 };

@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { buildGallery } from '../src/gallery-build';
-import { readFileIfPresent } from '../src/generated-assets';
-import { resolveGenerationConfig } from '../src/generation-config';
+import { buildGallery } from '../src/gallery/server/gallery-build';
+import { readFileIfPresent } from '../src/generator/generated-assets';
+import { resolveGenerationConfig } from '../src/config/generation-config';
 import { generateIconFont } from '../src/index';
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>';

@@ -1,9 +1,9 @@
 import { promises as fs } from 'fs';
 import { dirname, resolve } from 'path';
 
-import { copyModes, type GalleryCopyMode } from './gallery-copy';
+import { copyModes, type GalleryCopyMode } from '../gallery/gallery-copy';
 
-import type { IIconFontConfig } from './index';
+import type { IIconFontConfig } from '../index';
 
 export const configFilename = 're-svg.config.json';
 
@@ -15,7 +15,7 @@ export interface IProjectConfig extends Partial<IIconFontConfig> {
     gallery?: IGalleryOptions;
 }
 
-export async function readProjectConfig(filename?: string): Promise<IProjectConfig | undefined> {
+export async function readProjectConfig(filename?: string, onRead?: (contents: string) => void): Promise<IProjectConfig | undefined> {
     const path = resolve(filename ?? configFilename);
     let text: string;
     try {
@@ -28,6 +28,8 @@ export async function readProjectConfig(filename?: string): Promise<IProjectConf
 
         throw new Error(`Cannot read config at ${path}: ${(error as Error).message}`);
     }
+    onRead?.(text);
+
     return parseProjectConfig(text, path);
 }
 

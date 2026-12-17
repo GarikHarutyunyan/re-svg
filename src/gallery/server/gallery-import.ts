@@ -4,13 +4,13 @@ import { basename, extname, join, relative, resolve } from 'node:path';
 
 import { parser } from 'sax';
 
-import { planGeneration, withGenerationLocks } from './generation';
-import { iconId } from './icon-id';
-import { publishFiles } from './publish-files';
-import { reactIconName } from './react-files';
+import { planGeneration, withGenerationLocks } from '../../generator/generation';
+import { iconId } from '../../generator/icon-id';
+import { publishFiles } from '../../filesystem/publish-files';
+import { reactIconName } from '../../react/react-files';
 
-import type { IIconFontConfig } from './index';
-import type { ResolvedGenerationConfig } from './generation-config';
+import type { IIconFontConfig } from '../../index';
+import type { ResolvedGenerationConfig } from '../../config/generation-config';
 
 export interface IUpload {
     original: string;
@@ -119,7 +119,7 @@ function validateUploads(config: IIconFontConfig, uploads: IUpload[], existing: 
     return rows;
 }
 
-export async function importUploads<T>(config: ResolvedGenerationConfig, uploads: IUpload[], refresh: () => Promise<T>): Promise<{
+export async function importUploads<T>(config: ResolvedGenerationConfig, uploads: IUpload[], refresh: () => Promise<T>, isCurrent: () => Promise<boolean>): Promise<undefined | {
     rows: IUploadReview[];
     result?: T;
 }> {
@@ -159,6 +159,10 @@ export async function importUploads<T>(config: ResolvedGenerationConfig, uploads
             }
 
             const changes = await planGeneration({ ...config, inputDir }, existing);
+            if (!(await isCurrent())) {
+                return undefined;
+            }
+
             return { rows, result: await publishFiles([...sources, ...changes], refresh) };
         } finally {
             await rm(temp, { recursive: true, force: true });

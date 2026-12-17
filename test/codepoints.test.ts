@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
-import { assignCodepoints, readCodepoints, withCodepointLock } from '../src/codepoints.js';
-import { warningForMissingMapping } from '../src/font-state.js';
+import { assignCodepoints, readCodepoints, withCodepointLock } from '../src/generator/codepoints.js';
+import { warningForMissingMapping } from '../src/generator/font-state.js';
 import { generateIconFont } from '../src/index.js';
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
@@ -557,4 +557,29 @@ test('generates and clears a font whose filename is close to the filesystem limi
   await generateIconFont(config);
   await assert.rejects(readFile(font), { code: 'ENOENT' });
   assert.deepEqual(JSON.parse(await readFile(metadata, 'utf8')).codepoints, {});
+});
+
+test('switching React languages keeps both modules current and protects edited siblings', async t => {
+  const directory = await temporaryDirectory(t);
+  const inputDir = join(directory, 'icons');
+  const outputDir = join(directory, 'assets');
+  const run = (language: string) => {
+    return generateIconFont({ inputDir, outputDir, name: 'icons', reactComponent: join(directory, 'Icon.' + language) });
+  };
+  await mkdir(inputDir);
+  await writeFile(join(inputDir, 'first.svg'), svg);
+  await run('jsx');
+  await writeFile(join(inputDir, 'next.svg'), svg);
+  await run('tsx');
+  const js = join(outputDir, 'icons.icon-data.js');
+  const ts = join(outputDir, 'icons.icon-data.ts');
+  assert.match(await readFile(js, 'utf8'), /Next/);
+  await unlink(join(inputDir, 'first.svg'));
+  await run('jsx');
+  assert.doesNotMatch(await readFile(ts, 'utf8'), /First/);
+  await writeFile(js, 'custom');
+  await unlink(join(inputDir, 'next.svg'));
+  await assert.rejects(run('tsx'), /untracked or modified/);
+  assert.equal(await readFile(js, 'utf8'), 'custom');
+  assert.match(await readFile(ts, 'utf8'), /Next/);
 });

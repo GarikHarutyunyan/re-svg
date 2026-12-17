@@ -1,6 +1,6 @@
 {
   "name": "re-svg-pack",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "A CLI tool and library for generating icon fonts from SVG files.",
   "license": "MIT",
   "author": "Garik Harutyunyan",
@@ -29,7 +29,12 @@
     "lib/*.js",
     "lib/index.d.ts",
     "lib/react.d.ts",
+    "lib/config/*.js",
+    "lib/generator/*.js",
+    "lib/filesystem/*.js",
     "lib/react",
+    "lib/gallery/server/*.js",
+    "lib/gallery/gallery-copy.js",
     "lib/gallery-assets",
     "README.md",
     "LICENSE"
@@ -71,6 +76,7 @@
     "@types/react-dom": "^19.3.0",
     "@types/sax": "^1.2.7",
     "@vitejs/plugin-react": "^6.3.1",
+    "clsx": "^2.1.1",
     "react": "^19.0.0",
     "react-dom": "^19.3.1",
     "typescript": "^5.3.3",

@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
-import { importUploads } from '../src/gallery-import';
-import { resolveGenerationConfig } from '../src/generation-config';
+import { importUploads } from '../src/gallery/server/gallery-import';
+import { resolveGenerationConfig } from '../src/config/generation-config';
 import { generateIconFont } from '../src/index';
-import { publishFiles } from '../src/publish-files';
+import { publishFiles } from '../src/filesystem/publish-files';
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
 
@@ -50,14 +50,17 @@ test('gallery refresh failure restores every file, releases locks and permits re
     const batch = ['one', 'two'].map(name => {
         return { original: name + '.svg', name, svg: svg.replace('24 24', '48 48') };
     });
+    const stale = await importUploads(config, batch, async () => { return 'unexpected'; }, async () => { return false; });
+    assert.equal(stale, undefined);
+    assert.deepEqual(await snapshot(), before);
     await assert.rejects(importUploads(config, batch, async () => {
         assert.notDeepEqual(await snapshot(), before);
         throw new Error('refresh failed');
-    }), /refresh failed/);
+    }, async () => { return true; }), /refresh failed/);
     assert.deepEqual(await snapshot(), before);
     assert.deepEqual(await fs.readdir(config.inputDir), ['actions']);
-    const imported = await importUploads(config, batch, async () => { return 'ok'; });
-    assert.equal(imported.result, 'ok');
+    const imported = await importUploads(config, batch, async () => { return 'ok'; }, async () => { return true; });
+    assert.equal(imported?.result, 'ok');
     await generateIconFont(config);
     const slots = JSON.parse(await fs.readFile(config.codepointsFile!, 'utf8'));
     assert.equal(slots['actions-check'], 0xf101);
@@ -112,7 +115,7 @@ test('an interrupted new source write removes only the partial batch', async t =
         return handle;
     });
     const uploads = ['one', 'two'].map(name => { return { original: name + '.svg', name, svg }; });
-    await assert.rejects(importUploads(config, uploads, async () => {}), /disk full/);
+    await assert.rejects(importUploads(config, uploads, async () => {}, async () => { return true; }), /disk full/);
     mock.mock.restore();
     assert.deepEqual(await fs.readdir(config.inputDir), ['actions']);
     assert.deepEqual(await snapshot(), before);

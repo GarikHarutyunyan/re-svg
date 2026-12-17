@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { generateIconFont } from '../src/index.js';
-import { readProjectConfig } from '../src/project-config.js';
+import { readProjectConfig } from '../src/config/project-config.js';
 
 const cli = join(__dirname, '../src/cli.js');
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';

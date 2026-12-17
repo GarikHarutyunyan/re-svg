@@ -5,11 +5,11 @@ import { assignCodepoints, parseCodepoints, withCodepointLock } from './codepoin
 import { discoverIcons } from './font-generator';
 import { fontPaths, nextGalleryState, parseGalleryState, warningForMissingMapping } from './font-state';
 import { checkAssetDestination, digest, parseAssetInventory, readFileIfPresent, serializeInventory, statIfPresent } from './generated-assets';
-import { createReactFiles, renderReactIconData } from './react-files';
-import { supportedFonts } from './generation-config';
+import { createReactFiles, renderReactIconData } from '../react/react-files';
+import { supportedFonts } from '../config/generation-config';
 
-import type { ResolvedGenerationConfig } from './generation-config';
-import type { IFileChange } from './publish-files';
+import type { ResolvedGenerationConfig } from '../config/generation-config';
+import type { IFileChange } from '../filesystem/publish-files';
 
 export async function withGenerationLocks<T>(config: ResolvedGenerationConfig, operation: () => Promise<T>) {
     const { inventoryPath, codepointsFile } = fontPaths(config);
@@ -59,6 +59,18 @@ export async function planGeneration(config: ResolvedGenerationConfig, existingI
         }
     } else if (react) {
         assets.set(react.dataExtension, react.data);
+    }
+
+    // Vite can resolve the .js sibling before the .ts source. Keep both owned modules in sync.
+    if (react) {
+        const sibling = react.dataExtension === 'icon-data.ts' ? 'icon-data.js' : 'icon-data.ts';
+        const path = join(outputDir, name + '.' + sibling);
+        const before = await checkAssetDestination(path, sibling, inventory);
+        assets.delete(sibling);
+
+        if (before) {
+            assets.set(sibling, renderReactIconData(name, active, sibling === 'icon-data.ts'));
+        }
     }
 
     for (const [extension, after] of assets) {

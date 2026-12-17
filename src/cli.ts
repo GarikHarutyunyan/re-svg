@@ -8,12 +8,13 @@ import { createInterface } from 'readline/promises';
 
 import { version } from '../package.json';
 import { generateIconFont } from './index';
-import { generationDefaults } from './generation-config';
-import { configFilename, readProjectConfig } from './project-config';
+import { generationDefaults } from './config/generation-config';
+import { configFilename, readProjectConfig } from './config/project-config';
 
 async function main() {
     program
         .name('icon-gen')
+        .allowExcessArguments(true)
         .description('Generate icon fonts from SVG files')
         .version(version)
         .option('-i, --input <path>', 'Input directory containing SVG files')
@@ -26,9 +27,13 @@ async function main() {
         .option('--codepoints-file <path>', 'JSON file for saved glyph mappings')
         .option('--config <path>', 'Read a JSON config from this path')
         .action(async (options) => {
+        if (program.args.length) {
+            program.error(`Unknown command '${program.args[0]}'`);
+        }
+
         const saved = await readProjectConfig(options.config);
         let inputDir = options.input ?? saved?.inputDir;
-        const firstRun = saved === undefined && !(options.input && options.output);
+        const isFirstRun = saved === undefined && !(options.input && options.output);
 
         if (inputDir === undefined) {
             if (saved || !process.stdin.isTTY || !process.stdout.isTTY) {
@@ -80,7 +85,7 @@ async function main() {
         await generateIconFont(config);
         console.log(`Generated ${name} into ${outputDir}.`);
 
-        if (firstRun && process.stdin.isTTY && process.stdout.isTTY) {
+        if (isFirstRun && process.stdin.isTTY && process.stdout.isTTY) {
             try {
                 const { reactComponent, reactComponentName, ...settings } = config;
                 const starter = {
@@ -104,17 +109,9 @@ async function main() {
         .description('Start a local icon gallery from the project config')
         .action(async (_options, command) => {
         const { config } = command.optsWithGlobals();
-        const { startGallery } = await import('./gallery-server.js');
+        const { startGallery } = await import('./gallery/server/gallery-server.js');
         const url = await startGallery(config);
         console.log(`Re Svg gallery: ${url}`);
-    });
-    program.command('demo')
-        .description('Start a local gallery with sample icons in a temporary project')
-        .action(async () => {
-        const { startGalleryDemo } = await import('./gallery-demo.js');
-        const { directory, url } = await startGalleryDemo();
-        console.log('Re Svg gallery: ' + url);
-        console.log('Demo project: ' + directory);
     });
     await program.parseAsync(process.argv);
 }
