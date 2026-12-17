@@ -1,51 +1,16 @@
-export const formatDefaults = {
-    fontTypes: ['woff2', 'woff', 'ttf', 'eot'],
-    assetTypes: ['css', 'json', 'html']
-};
+import { validateFormats } from '../../generation-config';
 
-export const parseEditorConfig = (contents: string): Record<string, unknown> => {
-    const value: unknown = JSON.parse(contents.replace(/^\uFEFF/, ''));
+import type { IConfigDraft } from './ConfigEditor.types';
 
-    if (!value || typeof value !== 'object' || Array.isArray(value)) {
-        throw new Error('Config must be a JSON object.');
-    }
+export const parseEditorConfig = (contents: string): IConfigDraft => {
+    const draft = JSON.parse(contents.replace(/^\uFEFF/, '')) as IConfigDraft;
 
-    const config = value as Record<string, unknown>;
-    for (const key of ['react', 'gallery']) {
-        const entry = config[key];
-
-        if (entry !== undefined && (!entry || typeof entry !== 'object' || Array.isArray(entry))) {
-            throw new Error(`${key} must be a JSON object.`);
+    for (const value of [draft, draft?.react, draft?.gallery]) {
+        if (value !== undefined && (!value || typeof value !== 'object' || Array.isArray(value))) {
+            throw new Error('Config, react and gallery must be JSON objects.');
         }
     }
 
-    return config;
-};
-
-export const setFormatMode = (contents: string, field: keyof typeof formatDefaults, mode: string): string => {
-    const config = parseEditorConfig(contents);
-
-    if (mode === 'default') {
-        delete config[field];
-    } else if (mode === 'none') {
-        config[field] = [];
-    } else if (mode === 'custom') {
-        config[field] = [...formatDefaults[field]];
-    } else {
-        throw new Error('Unknown format selection mode.');
-    }
-
-    return JSON.stringify(config, null, 2) + '\n';
-};
-
-export const editorFormatMode = (value: unknown, selected?: string): string => {
-    if (selected !== undefined) {
-        return selected;
-    }
-
-    if (Array.isArray(value)) {
-        return value.length ? 'custom' : 'none';
-    }
-
-    return 'default';
+    validateFormats(draft);
+    return draft;
 };

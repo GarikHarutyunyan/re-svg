@@ -1,3 +1,13 @@
+# v0.6.0
+
+- Generation defaults to WOFF2 and CSS. Keep only `woff2`, `woff` and `ttf` in `fontTypes`. For `assetTypes`, use `["css"]` or `[]`. Remove both options to use defaults. SVG inputs and JS/TS React data remain supported.
+- Use the gallery for previews and the generated IconName object for typed names. Public JSON, HTML, TypeScript enums, SCSS, Sass, SVG fonts and EOT are retired. Previously generated files are left in place. Stop distributing older EOT files because they could include bytes outside the font.
+- In TypeScript wrappers, replace the imported `IconProps` with `IIconProps`. Update Node API imports from `IconFontConfig` to `IIconFontConfig`.
+- Move React options in JSON into `react.componentPath` and `react.componentName`. Keep the saved codepoint mapping. To reuse a previous public JSON file as the writable mapping, set `codepointsFile` to its path explicitly. Config and upload review warn about a missing mapping even when only the asset inventory survives.
+- The gallery loads one verified font and refreshes icons in place. If a refresh fails after a successful upload, retry the refresh without submitting the files again.
+- The CLI, Node API and gallery check output ownership before publishing and attempt to restore the previous files if a write fails. Keep the per-font inventory alongside generated assets.
+- Config edits preserve relative paths and explicit empty format lists. Existing React wrappers remain editable.
+
 # v0.5.0
 
 - Try the prebuilt gallery with `npx icon-gen demo` in a temporary project.

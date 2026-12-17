@@ -6,7 +6,7 @@ In the re-svg-pack package settings on npm, add a GitHub Actions trusted publish
 
 ## Ship a version
 
-1. Update the version in package.json and add a matching top-level heading such as `# v0.4.0` to RELEASE_NOTES.md. Merge the release PR into master and push an annotated tag on that merge commit.
+1. Update the version in package.json and package-lock.json together with `npm version --no-git-tag-version <version>` and add a matching top-level heading such as `# v0.4.0` to RELEASE_NOTES.md. Merge the release PR into master and push an annotated tag on that merge commit.
 2. In GitHub Actions, check the **Stage and finalize npm releases** run. It verifies the tag, builds the package, checks the packed CLI in a fresh install, attaches the .tgz archive to a draft GitHub Release, and stages that same archive on npm.
 3. Open **Staged Packages** in your npm account and approve the matching version with two-factor authentication.
 4. In GitHub Actions, open **Stage and finalize npm releases** on master, select **Run workflow**, and enter the tag. This checks the public npm package's integrity against the draft archive and publishes the GitHub Release.

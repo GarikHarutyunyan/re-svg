@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { startGallery } from './gallery-server';
 import { generateIconFont } from './index';
-import { configFilename } from './project-config';
+import { configFilename, parseProjectConfig } from './project-config';
 
 const samples = {
     'arrow-left.svg': "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\">\n  <path d=\"M11 3 2 12l9 9v-6h11V9H11z\"/>\n</svg>\n",
@@ -18,8 +18,6 @@ export const startGalleryDemo = async () => {
         inputDir: 'icons',
         outputDir: 'generated',
         name: 'demo-icons',
-        fontTypes: ['woff2'],
-        assetTypes: ['css', 'json'],
         react: { componentPath: 'Icon.tsx' },
         gallery: { copyOnClick: 'component' }
     };
@@ -28,13 +26,10 @@ export const startGalleryDemo = async () => {
     try {
         await mkdir(inputDir);
         await Promise.all(Object.entries(samples).map(([filename, svg]) => { return writeFile(join(inputDir, filename), svg); }));
-        await writeFile(configPath, JSON.stringify(config, null, 2) + '\n');
-        await generateIconFont({
-            ...config,
-            inputDir,
-            outputDir: join(directory, config.outputDir),
-            reactComponent: join(directory, config.react.componentPath)
-        });
+        const contents = JSON.stringify(config, null, 2) + '\n';
+        await writeFile(configPath, contents);
+        const saved = parseProjectConfig(contents, configPath);
+        await generateIconFont({ ...saved, inputDir, outputDir: saved.outputDir! });
         const url = await startGallery(configPath);
         return { directory, url };
     }
