@@ -114,6 +114,15 @@ export async function startGallery(configPath?: string): Promise<string> {
             next = await galleryConfig(parseProjectConfig(contents, filename), filename);
             build = await buildGallery(next);
             warning = await getMappingWarning(next);
+            const component = next.reactComponent;
+
+            if (component && next.reactComponentName !== config.reactComponentName &&
+                (await stat(component).catch((error: NodeJS.ErrnoException) => {
+                    if (error.code !== 'ENOENT') { throw error; }
+                }))?.isFile()) {
+                const message = `Copied JSX uses ${next.reactComponentName}. Update the named export in ${component} and your imports. Existing components are preserved.`;
+                warning = [warning, message].filter(Boolean).join(' ');
+            }
         } catch (error) {
             return json(response, 400, { error: error instanceof Error ? error.message : String(error) });
         }
