@@ -9,7 +9,6 @@ dist/
 .env
 .env.local
 npm-debug.log
-package-lock.json
 yarn.lock
 .vscode/
 .idea/

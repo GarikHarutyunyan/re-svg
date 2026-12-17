@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { promises as fs } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+
+import { importUploads } from '../src/gallery-import';
+import { resolveGenerationConfig } from '../src/generation-config';
+import { generateIconFont } from '../src/index';
+import { publishFiles } from '../src/publish-files';
+
+const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
+
+async function fixture(t: TestContext) {
+    const directory = await fs.mkdtemp(join(tmpdir(), 're-svg-publish-'));
+    t.after(() => { return fs.rm(directory, { recursive: true, force: true }); });
+    const inputDir = join(directory, 'input');
+    const outputDir = join(directory, 'output');
+    const config = resolveGenerationConfig({
+        inputDir, outputDir, name: 'test', codepointsFile: join(directory, 'slots.json'),
+        reactComponent: join(directory, 'Icon.tsx')
+    });
+    await fs.mkdir(join(inputDir, 'actions'), { recursive: true });
+    await fs.writeFile(join(inputDir, 'actions', 'check.svg'), svg);
+    await generateIconFont(config);
+    const files = [config.codepointsFile!, config.reactComponent!, ...[
+        'test.woff2', 'test.css', 'test.icon-data.ts', '.re-svg/test/gallery.json', '.re-svg/test/assets.json'
+    ].map(name => { return join(outputDir, name); })];
+
+    const snapshot = () => { return Promise.all(files.map(path => { return fs.readFile(path); })); };
+
+    return { config, snapshot, files };
+}
+
+test('a late destination conflict prevents earlier writes and duplicates are rejected', async t => {
+    const { config } = await fixture(t);
+    const path = join(config.inputDir, 'fresh.svg');
+    const first = { path, after: svg };
+    const finish = async () => {};
+
+    await assert.rejects(publishFiles([first, { path: config.reactComponent!, after: 'replace' }], finish), /conflicting/);
+    await assert.rejects(publishFiles([first, first], finish), /conflicting/);
+    await assert.rejects(fs.stat(path), { code: 'ENOENT' });
+});
+
+test('gallery refresh failure restores every file, releases locks and permits retry', async t => {
+    const { config, snapshot } = await fixture(t);
+    await fs.writeFile(config.reactComponent!, 'edited wrapper');
+    const before = await snapshot();
+    const batch = ['one', 'two'].map(name => {
+        return { original: name + '.svg', name, svg: svg.replace('24 24', '48 48') };
+    });
+    await assert.rejects(importUploads(config, batch, async () => {
+        assert.notDeepEqual(await snapshot(), before);
+        throw new Error('refresh failed');
+    }), /refresh failed/);
+    assert.deepEqual(await snapshot(), before);
+    assert.deepEqual(await fs.readdir(config.inputDir), ['actions']);
+    const imported = await importUploads(config, batch, async () => { return 'ok'; });
+    assert.equal(imported.result, 'ok');
+    await generateIconFont(config);
+    const slots = JSON.parse(await fs.readFile(config.codepointsFile!, 'utf8'));
+    assert.equal(slots['actions-check'], 0xf101);
+    assert.deepEqual(Object.keys(slots).sort(), ['actions-check', 'one', 'two']);
+    assert.equal(await fs.readFile(config.reactComponent!, 'utf8'), 'edited wrapper');
+});
+
+for (const target of ['test.icon-data.ts', 'gallery.json', 'assets.json']) {
+    test('generation rolls back a failed replacement of ' + target, async t => {
+        const { config, snapshot } = await fixture(t);
+        const before = await snapshot();
+        await fs.writeFile(join(config.inputDir, 'two.svg'), svg);
+        const rename = fs.rename;
+        const mock = t.mock.method(fs, 'rename', async (from: string, to: string) => {
+            if (to.endsWith(target)) {
+                throw new Error('write interrupted');
+            }
+
+            return rename(from, to);
+        });
+        await assert.rejects(generateIconFont(config), /write interrupted/);
+        mock.mock.restore();
+        assert.deepEqual(await snapshot(), before);
+        await generateIconFont(config);
+    });
+}
+
+test('rollback restores deleted assets and preserves intervening edits while reporting the conflict', async t => {
+    const { config } = await fixture(t);
+    const path = join(config.outputDir, 'test.css');
+    const before = await fs.readFile(path);
+    const source = join(config.inputDir, 'new.svg');
+    await assert.rejects(publishFiles([{ path, before }, { path: source, after: svg }], async () => {
+        await fs.writeFile(source, 'external edit');
+        throw new Error('refresh failed');
+    }), /could not be restored.*refresh failed.*File changed/);
+    assert.deepEqual(await fs.readFile(path), before);
+    assert.equal(await fs.readFile(source, 'utf8'), 'external edit');
+});
+
+test('an interrupted new source write removes only the partial batch', async t => {
+    const { config, snapshot } = await fixture(t);
+    const before = await snapshot();
+    const open = fs.open;
+    const mock = t.mock.method(fs, 'open', async (path: string, flags: string) => {
+        const handle = await open(path, flags);
+
+        if (path === join(config.inputDir, 'two.svg')) {
+            t.mock.method(handle, 'writeFile', async () => { throw new Error('disk full'); });
+        }
+
+        return handle;
+    });
+    const uploads = ['one', 'two'].map(name => { return { original: name + '.svg', name, svg }; });
+    await assert.rejects(importUploads(config, uploads, async () => {}), /disk full/);
+    mock.mock.restore();
+    assert.deepEqual(await fs.readdir(config.inputDir), ['actions']);
+    assert.deepEqual(await snapshot(), before);
+});

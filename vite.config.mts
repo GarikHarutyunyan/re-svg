@@ -17,7 +17,6 @@ export default defineConfig(({ command }) => {
   return {
     root: 'src/gallery',
     plugins: [react()],
-    define: command === 'build' ? { 'process.env.NODE_ENV': JSON.stringify('production') } : undefined,
     server: {
       host,
       port,
@@ -40,11 +39,8 @@ export default defineConfig(({ command }) => {
       outDir: resolve('lib/gallery-assets'),
       emptyOutDir: true,
       target: 'es2020',
-      lib: {
-        entry: resolve('src/gallery-client.tsx'),
-        formats: ['es'],
-        fileName: () => { return 'app.js'; },
-        cssFileName: 'app'
+      rolldownOptions: {
+        output: { entryFileNames: 'app.js', assetFileNames: 'app[extname]' }
       }
     }
   };

@@ -1,7 +1,3 @@
-import styles from '../gallery.module.css';
-
-import type { IGalleryHost } from '../gallery-host';
-
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 
 import { IconGrid } from '../IconGrid/IconGrid';
@@ -9,19 +5,27 @@ import { UploadDialog } from '../UploadDialog/UploadDialog';
 import { galleryCopyText } from '../../gallery-copy';
 import { Icon as FontIcon } from '../../react';
 
-import type { IUpload, IUploadReview } from '../../gallery-import';
-import type { IGalleryData } from './GalleryApp.types';
+import { useGallery } from './useGallery';
 
-interface IGalleryProps extends IGalleryData {
+import type { IGalleryHost } from '../gallery-host';
+import type { IUpload, IUploadReview } from '../../gallery-import';
+
+import styles from '../gallery.module.css';
+
+interface IGalleryProps {
     host: IGalleryHost;
 }
 
-export const GalleryApp = ({ font, state, componentName, copyMode, iconNames, host }: IGalleryProps) => {
+export const GalleryApp = ({ host }: IGalleryProps) => {
+    const { data, family, refresh, error: loadError } = useGallery(host);
+
     const picker = useRef<HTMLInputElement>(null);
 
     const [uploads, setUploads] = useState<IUpload[]>([]);
 
     const [review, setReview] = useState<IUploadReview[]>([]);
+
+    const [warning, setWarning] = useState('');
 
     const [dragging, setDragging] = useState(false);
 
@@ -31,9 +35,6 @@ export const GalleryApp = ({ font, state, componentName, copyMode, iconNames, ho
 
     const [feedback, setFeedback] = useState('');
 
-    const icons = Object.keys(state.codepoints)
-        .sort((a, b) => { return (state.batches[b] ?? 0) - (state.batches[a] ?? 0) || a.localeCompare(b); });
-
     useEffect(() => {
         if (!uploads.length) {
             return;
@@ -42,10 +43,17 @@ export const GalleryApp = ({ font, state, componentName, copyMode, iconNames, ho
         const abort = new AbortController();
         const timer = setTimeout(() => {
             host.reviewUploads(uploads, abort.signal)
-                .then(result => { return setReview(result.rows ?? []); })
-                .catch(reason => { if (!abort.signal.aborted) {
-                setError(String(reason.message ?? reason));
-            } });
+                .then(result => {
+                    if (!abort.signal.aborted) {
+                        setWarning(result.warning ?? '');
+                        setReview(result.rows ?? []);
+                    }
+                })
+                .catch(reason => {
+                    if (!abort.signal.aborted) {
+                        setError(String(reason.message ?? reason));
+                    }
+                });
         }, 150);
         return () => {
             clearTimeout(timer);
@@ -60,6 +68,7 @@ export const GalleryApp = ({ font, state, componentName, copyMode, iconNames, ho
 
         setError('');
         setReview([]);
+        setWarning('');
         try {
             if (files.length > 100 || Array.from(files).reduce((size, file) => { return size + file.size; }, 0) > 4 * 1024 * 1024) {
                 throw new Error('Choose up to 100 files totaling 4 MB per batch.');
@@ -94,6 +103,7 @@ export const GalleryApp = ({ font, state, componentName, copyMode, iconNames, ho
     const update = (next: IUpload[]) => {
         setError('');
         setReview([]);
+        setWarning('');
         setUploads(next);
     };
 
@@ -103,8 +113,10 @@ export const GalleryApp = ({ font, state, componentName, copyMode, iconNames, ho
         try {
             const result = await host.importIcons(uploads);
 
-            if (result.revision) {
-                await host.refreshGallery(result.revision);
+            if (result.imported) {
+                update([]);
+                setFeedback('');
+                refresh();
             }
             else {
                 setReview(result.rows ?? []);
@@ -117,6 +129,17 @@ export const GalleryApp = ({ font, state, componentName, copyMode, iconNames, ho
             setBusy(false);
         }
     };
+
+    if (!data) {
+        return (<div role="status">
+            {!loadError && 'Loading gallery...'}
+            {loadError && <>{loadError} <button type="button" onClick={refresh}>Retry</button></>}
+        </div>);
+    }
+
+    const { state, fontWarning, componentName, copyMode, iconNames } = data;
+    const icons = Object.keys(state.codepoints)
+        .sort((a, b) => { return (state.batches[b] ?? 0) - (state.batches[a] ?? 0) || a.localeCompare(b); });
 
     const copy = async (id: string) => {
         try {
@@ -160,7 +183,7 @@ export const GalleryApp = ({ font, state, componentName, copyMode, iconNames, ho
 
     const handleCancel = () => { return update([]); };
 
-    const renderIcon = (id: string) => { return <FontIcon iconName={id} codepoints={state.codepoints} fontFamily={font}/>; };
+    const renderIcon = (id: string) => { return family && <FontIcon iconName={id} codepoints={state.codepoints} fontFamily={family}/>; };
 
     const iconCount = icons.length + ' ' + (icons.length === 1 ? 'icon' : 'icons');
     return (<section aria-label="Generated icons" className={[styles.gallery, dragging && styles['is-dragging']].filter(Boolean).join(' ')} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={drop}>
@@ -168,8 +191,10 @@ export const GalleryApp = ({ font, state, componentName, copyMode, iconNames, ho
         <h2>Icons</h2>
         <p aria-live="polite">{feedback || iconCount}</p>
       </div>
+      {loadError && <p role="alert">SVGs saved. Gallery refresh failed. {loadError} <button type="button" onClick={refresh}>Retry refresh</button></p>}
+      {fontWarning && <p role="alert" className={styles['form-error']}>{fontWarning}</p>}
       <input ref={picker} type="file" accept=".svg,image/svg+xml" multiple hidden onChange={handleFileChange}/>
       <IconGrid icons={icons} onAdd={handleAdd} onCopy={copy} renderIcon={renderIcon}/>
-      <UploadDialog uploads={uploads} review={review} busy={busy} error={error} onRename={handleRename} onRemove={handleRemove} onCancel={handleCancel} onConfirm={confirm}/>
+      <UploadDialog uploads={uploads} review={review} warning={warning} busy={busy} error={error} onRename={handleRename} onRemove={handleRemove} onCancel={handleCancel} onConfirm={confirm}/>
     </section>);
 };

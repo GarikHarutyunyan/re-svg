@@ -8,7 +8,8 @@ import { createInterface } from 'readline/promises';
 
 import { version } from '../package.json';
 import { generateIconFont } from './index';
-import { configFilename, defaultFontName, defaultOutputDir, readProjectConfig } from './project-config';
+import { generationDefaults } from './generation-config';
+import { configFilename, readProjectConfig } from './project-config';
 
 async function main() {
     program
@@ -18,10 +19,10 @@ async function main() {
         .option('-i, --input <path>', 'Input directory containing SVG files')
         .option('-o, --output <path>', 'Output directory for generated fonts')
         .option('-n, --name <name>', 'Font family name')
-        .option('-f, --formats <formats>', 'Comma-separated font formats')
+        .option('-f, --formats <formats>', 'Comma-separated font formats (woff2, woff, ttf)')
         .option('--fonts-url <url>', 'CSS font URL path')
         .option('--react-component <path>', 'Create a .tsx or .jsx component if missing')
-        .option('--react-component-name <name>', 'Named React component export (default: Icon)')
+        .option('--react-component-name <name>', `Named React component export (default: ${generationDefaults.reactComponentName})`)
         .option('--codepoints-file <path>', 'JSON file for saved glyph mappings')
         .option('--config <path>', 'Read a JSON config from this path')
         .action(async (options) => {
@@ -49,8 +50,8 @@ async function main() {
             }
         }
 
-        const configuredOutput = saved?.outputDir ?? defaultOutputDir;
-        const configuredName = saved?.name ?? defaultFontName;
+        const configuredOutput = saved?.outputDir ?? generationDefaults.outputDir;
+        const configuredName = saved?.name ?? generationDefaults.name;
         const outputDir = options.output ?? configuredOutput;
         const name = options.name ?? configuredName;
 
@@ -67,13 +68,12 @@ async function main() {
             }
         }
 
-        const fontTypes = options.formats?.split(',').map((format: string) => { return format.trim(); })
-            ?? saved?.fontTypes ?? ['woff2', 'woff', 'ttf', 'eot'];
         const config = {
-            inputDir, outputDir, name, fontTypes,
+            inputDir, outputDir, name,
+            fontTypes: options.formats?.split(',').map((format: string) => { return format.trim(); }) ?? saved?.fontTypes,
             assetTypes: saved?.assetTypes,
             codepointsFile: options.codepointsFile ?? (name === configuredName ? saved?.codepointsFile : undefined),
-            fontsUrl: options.fontsUrl ?? saved?.fontsUrl ?? '',
+            fontsUrl: options.fontsUrl ?? saved?.fontsUrl,
             reactComponent: options.reactComponent ?? saved?.reactComponent,
             reactComponentName: options.reactComponentName ?? saved?.reactComponentName
         };

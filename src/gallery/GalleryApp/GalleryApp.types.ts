@@ -3,7 +3,9 @@ import type { IGalleryState } from '../../font-state';
 
 export interface IGalleryData {
     font: string;
-    state: IGalleryState;
+    fontWarning?: string;
+    fontUrl?: string;
+    state: Pick<IGalleryState, 'codepoints' | 'batches'>;
     componentName?: string;
     copyMode: GalleryCopyMode;
     iconNames?: Readonly<Record<string, string>>;

@@ -1,4 +1,3 @@
-import { promises as fs } from 'fs';
 import { dirname, extname, isAbsolute, join, relative, sep } from 'path';
 
 function importPath(componentPath: string, assetPath: string): string {
@@ -13,27 +12,6 @@ function importPath(componentPath: string, assetPath: string): string {
 }
 
 const dataHeader = '// Regenerate this file with icon-gen.';
-
-export function isGeneratedReactData(content: string, fontFamily: string, typescript: boolean): boolean {
-    const source = content.replace(/\r\n/g, '\n');
-
-    if (!source.startsWith(dataHeader + '\n')) {
-        return false;
-    }
-
-    const codepoints = source.match(/^export const codepoints = (\{[\s\S]*?\});$/m)?.[1];
-
-    if (codepoints === undefined) {
-        return false;
-    }
-
-    try {
-        return renderReactIconData(fontFamily, JSON.parse(codepoints), typescript) === source;
-    }
-    catch {
-        return false;
-    }
-}
 
 export function reactIconName(id: string): string {
     const words = id.match(/[\p{ID_Start}\p{Decimal_Number}]+/gu) ?? [];
@@ -65,7 +43,7 @@ export function renderReactIconData(fontFamily: string, codepoints: Readonly<Rec
     ].join('\n');
 }
 
-export function createReactFiles(componentPath: string, outputDir: string, fontFamily: string, codepoints: Readonly<Record<string, number>>, componentName: string) {
+export function resolveReactPaths(componentPath: string, outputDir: string, fontFamily: string, componentName: string) {
     if (!/^[A-Z][\w$]*$/.test(componentName) || componentName === 'IconName') {
         throw new Error('The React component name must be a PascalCase identifier other than IconName.');
     }
@@ -81,6 +59,12 @@ export function createReactFiles(componentPath: string, outputDir: string, fontF
     const dataPath = join(outputDir, `${fontFamily}.${dataExtension}`);
     const cssImport = JSON.stringify(importPath(componentPath, join(outputDir, `${fontFamily}.css`)));
     const dataImport = JSON.stringify(importPath(componentPath, join(outputDir, `${fontFamily}.icon-data.js`)));
+    return { typescript, dataExtension, dataPath, cssImport, dataImport };
+}
+
+export function createReactFiles(componentPath: string, outputDir: string, fontFamily: string, codepoints: Readonly<Record<string, number>>, componentName: string) {
+    const { typescript, dataExtension, dataPath, cssImport, dataImport } =
+        resolveReactPaths(componentPath, outputDir, fontFamily, componentName);
     const data = renderReactIconData(fontFamily, codepoints, typescript);
     const renderer = componentName === 'ReIcon' ? 'ReIconRenderer' : 'ReIcon';
     const localName = componentName === 'React' ? 'LocalIcon' : componentName;
@@ -115,16 +99,4 @@ export function createReactFiles(componentPath: string, outputDir: string, fontF
         ''
     ].join('\n');
     return { dataPath, dataExtension, data, component };
-}
-
-export async function writeReactComponent(componentPath: string, component: string): Promise<void> {
-    await fs.mkdir(dirname(componentPath), { recursive: true });
-    try {
-        await fs.writeFile(componentPath, component, { flag: 'wx' });
-    }
-    catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || !(await fs.stat(componentPath)).isFile()) {
-            throw error;
-        }
-    }
 }

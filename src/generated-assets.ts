@@ -1,11 +1,9 @@
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 
-import { replaceFile } from './atomic-file';
-
 const inventoryFormat = 're-svg-assets-v1';
 
-async function readFileIfPresent(path: string): Promise<Buffer | undefined> {
+export async function readFileIfPresent(path: string): Promise<Buffer | undefined> {
     try {
         return await fs.readFile(path);
     }
@@ -18,13 +16,11 @@ async function readFileIfPresent(path: string): Promise<Buffer | undefined> {
     }
 }
 
-function digest(content: string | Buffer): string {
+export function digest(content: string | Buffer): string {
     return createHash('sha256').update(content).digest('hex');
 }
 
-export async function readAssetInventory(path: string): Promise<Map<string, string>> {
-    const content = await readFileIfPresent(path);
-
+export function parseAssetInventory(path: string, content?: Buffer): Map<string, string> {
     if (content === undefined) {
         return new Map();
     }
@@ -52,12 +48,12 @@ export async function readAssetInventory(path: string): Promise<Map<string, stri
     }
 }
 
-export async function saveAssetInventory(path: string, files: ReadonlyMap<string, string>): Promise<void> {
+export function serializeInventory(files: ReadonlyMap<string, string>): string {
     const content = { format: inventoryFormat, files: Object.fromEntries(files) };
-    await replaceFile(path, JSON.stringify(content, null, 2) + '\n');
+    return JSON.stringify(content, null, 2) + '\n';
 }
 
-async function statIfPresent(path: string) {
+export async function statIfPresent(path: string) {
     return fs.lstat(path).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== 'ENOENT') {
             throw error;
@@ -67,74 +63,27 @@ async function statIfPresent(path: string) {
     });
 }
 
-export async function readRecordedAsset(path: string, hash: string | undefined): Promise<Buffer | undefined> {
-    if (hash === undefined || !(await statIfPresent(path))?.isFile()) {
+// A filename alone does not grant ownership. Check the live file against the last published bytes.
+export async function checkAssetDestination(path: string, extension: string, inventory: ReadonlyMap<string, string>): Promise<Buffer | undefined> {
+    const entry = await statIfPresent(path);
+
+    if (!entry) {
         return undefined;
     }
 
-    const content = await readFileIfPresent(path);
+    const expected = inventory.get(extension);
 
-    if (content !== undefined && digest(content) === hash) {
-        return content;
-    }
-}
+    if (expected && (entry.isFile() || entry.isSymbolicLink())) {
+        const target = entry.isSymbolicLink() ? await fs.stat(path) : entry;
 
-export async function writeGeneratedAsset(path: string, extension: string, content: string | Buffer, inventory: Map<string, string>): Promise<void> {
-    const entry = await statIfPresent(path);
-    const destination = entry?.isSymbolicLink()
-        ? await fs.realpath(path).catch((error: NodeJS.ErrnoException) => {
-            if (error.code !== 'ENOENT') {
-                throw error;
-            }
+        if (target.isFile()) {
+            const bytes = await fs.readFile(path);
 
-            return undefined;
-        })
-        : path;
-    // A dangling link has no existing target to replace. Keep the link and create its target.
-
-    if (destination === undefined) {
-        await fs.writeFile(path, content);
-    }
-    else {
-        await replaceFile(destination, content);
-    }
-
-    inventory.set(extension, digest(content));
-}
-
-export async function reconcileEmptyAsset(path: string, extension: string, content: string | undefined, requested: boolean, inventory: Map<string, string>, isLegacyGenerated?: (content: string) => boolean): Promise<void> {
-    // Do not follow symlinks or touch directories during cleanup.
-    const entry = await statIfPresent(path);
-
-    if (entry !== undefined && !entry.isFile()) {
-        return;
-    }
-
-    const recordedHash = inventory.get(extension);
-    const existing = recordedHash !== undefined || isLegacyGenerated !== undefined
-        ? await readFileIfPresent(path)
-        : undefined;
-
-    if (existing !== undefined && (recordedHash === undefined
-        ? isLegacyGenerated?.(existing.toString('utf8'))
-        : digest(existing) === recordedHash)) {
-        if (content === undefined) {
-            await fs.rm(path, { force: true });
-            inventory.delete(extension);
-        }
-        else {
-            await writeGeneratedAsset(path, extension, content, inventory);
-        }
-    }
-    else if (entry === undefined && requested && content !== undefined) {
-        try {
-            await fs.writeFile(path, content, { flag: 'wx' });
-            inventory.set(extension, digest(content));
-        }
-        catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
-                throw error;
+            if (digest(bytes) === expected) {
+                return bytes;
             }
         }
     }
+
+    throw new Error(`Refusing to overwrite an untracked or modified file at ${path}. Move the file or choose another output folder or font name.`);
 }

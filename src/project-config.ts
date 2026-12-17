@@ -6,11 +6,11 @@ import { copyModes, type GalleryCopyMode } from './gallery-copy';
 import type { IIconFontConfig } from './index';
 
 export const configFilename = 're-svg.config.json';
-export const defaultFontName = 're-svg-icons';
-export const defaultOutputDir = './src/generated/icons';
+
 export interface IGalleryOptions {
     copyOnClick?: GalleryCopyMode;
 }
+
 export interface IProjectConfig extends Partial<IIconFontConfig> {
     gallery?: IGalleryOptions;
 }
@@ -46,7 +46,6 @@ export function parseProjectConfig(text: string, path: string): IProjectConfig {
                 case 'inputDir':
                 case 'outputDir':
                 case 'codepointsFile':
-                case 'reactComponent':
                     if (typeof entry !== 'string' || !entry.trim()) {
                         throw new Error(`${key} must be a non-empty path.`);
                     }
@@ -54,7 +53,6 @@ export function parseProjectConfig(text: string, path: string): IProjectConfig {
                     config[key] = resolve(dirname(path), entry);
                     break;
                 case 'name':
-                case 'reactComponentName':
                 case 'fontsUrl':
                     if (typeof entry !== 'string') {
                         throw new Error(`${key} must be a string.`);

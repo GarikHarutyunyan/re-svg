@@ -1,17 +1,16 @@
-import { assertSvgOutputSafe } from './svg-output';
-import { cp, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, dirname, extname, join, relative, resolve } from 'node:path';
+import { basename, extname, join, relative, resolve } from 'node:path';
 
 import { parser } from 'sax';
 
-import { replaceFile } from './atomic-file';
-import { withCodepointLock } from './codepoints';
-import { fontPaths, readGalleryState } from './font-state';
+import { planGeneration, withGenerationLocks } from './generation';
 import { iconId } from './icon-id';
-import { generateIconFont, type IIconFontConfig } from './index';
-import { createReactFiles, reactIconName } from './react-files';
-import { readAssetInventory, readRecordedAsset } from './generated-assets';
+import { publishFiles } from './publish-files';
+import { reactIconName } from './react-files';
+
+import type { IIconFontConfig } from './index';
+import type { ResolvedGenerationConfig } from './generation-config';
 
 export interface IUpload {
     original: string;
@@ -71,7 +70,10 @@ async function svgIds(root: string, folder = root): Promise<string[]> {
 }
 
 export async function reviewUploads(config: IIconFontConfig, uploads: IUpload[]): Promise<IUploadReview[]> {
-    const existing = await svgIds(config.inputDir);
+    return validateUploads(config, uploads, await svgIds(config.inputDir));
+}
+
+function validateUploads(config: IIconFontConfig, uploads: IUpload[], existing: string[]) {
     const taken = new Set(existing.map(id => { return id.toLowerCase(); }));
     const takenReactNames = new Set(config.reactComponent ? existing.map(reactIconName) : []);
     const rows = uploads.map(upload => {
@@ -117,189 +119,49 @@ export async function reviewUploads(config: IIconFontConfig, uploads: IUpload[])
     return rows;
 }
 
-async function readIfPresent(path: string): Promise<Buffer | undefined> {
-    try {
-        return await readFile(path);
-    }
-    catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-            throw error;
-        }
-    }
-}
-
-async function publishFile(path: string, contents: Buffer, rollback: Array<() => Promise<void>>) {
-    const entry = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== 'ENOENT') {
-            throw error;
-        }
-
-        return undefined;
-    });
-    const destination = entry?.isSymbolicLink() ? await realpath(path) : path;
-    const previous = await readIfPresent(destination);
-
-    if (previous?.equals(contents)) {
-        return;
-    }
-
-    await mkdir(dirname(destination), { recursive: true });
-    await replaceFile(destination, contents);
-    rollback.push(async () => {
-        if (previous !== undefined) {
-            await replaceFile(destination, previous);
-        }
-        else {
-            await rm(destination, { force: true });
-        }
-    });
-}
-
-async function copyNewFile(path: string, content: string, rollback: Array<() => Promise<void>>) {
-    await mkdir(dirname(path), { recursive: true });
-    const file = await open(path, 'wx');
-    rollback.push(() => { return rm(path, { force: true }); });
-    try {
-        await file.writeFile(content);
-    }
-    finally {
-        await file.close();
-    }
-}
-
-export async function importUploads<T>(config: IIconFontConfig, uploads: IUpload[], refresh: () => Promise<T>): Promise<{
+export async function importUploads<T>(config: ResolvedGenerationConfig, uploads: IUpload[], refresh: () => Promise<T>): Promise<{
     rows: IUploadReview[];
     result?: T;
 }> {
-    await assertSvgOutputSafe(config.inputDir, config.outputDir, config.fontTypes ?? ['woff2', 'woff', 'ttf', 'eot']);
+    return withGenerationLocks(config, async () => {
+        const existing = await svgIds(config.inputDir);
+        const rows = validateUploads(config, uploads, existing);
 
-    const paths = fontPaths(config);
-    return withCodepointLock(paths.inventoryPath, () => {
-        return withCodepointLock(paths.codepointsFile, async () => {
-            const rows = await reviewUploads(config, uploads);
+        if (!rows.length || rows.some(row => { return row.error; })) {
+            return { rows };
+        }
 
-            if (!rows.length || rows.some(row => { return row.error; })) {
-                return { rows };
-            }
-
-            const temp = await mkdtemp(join(tmpdir(), 're-svg-gallery-import-'));
-            const rollback: Array<() => Promise<void>> = [];
-            try {
-                const stage: IIconFontConfig = {
-                    ...config,
-                    inputDir: join(temp, 'input'),
-                    outputDir: join(temp, 'output'),
-                    codepointsFile: undefined,
-                    reactComponent: config.reactComponent && join(temp, basename(config.reactComponent))
-                };
-                await cp(config.inputDir, stage.inputDir, {
-                    recursive: true,
-                    filter: async (source) => {
-                        if (resolve(source) === resolve(config.inputDir)) {
-                            return true;
-                        }
-
-                        if (basename(source).startsWith('.')) {
-                            return false;
-                        }
-
-                        const entry = await lstat(source);
-                        return entry.isDirectory() || extname(source).toLowerCase() === '.svg';
-                    }
-                });
-                const staged = fontPaths(stage);
-                await mkdir(staged.stateDir, { recursive: true });
-                const stateFiles = [
-                    [paths.codepointsFile, staged.codepointsFile],
-                    [paths.inventoryPath, staged.inventoryPath],
-                    [paths.galleryPath, staged.galleryPath]
-                ];
-                for (const [live, destination] of stateFiles) {
-                    const bytes = await readIfPresent(live);
-
-                    if (bytes !== undefined) {
-                        await writeFile(destination, bytes);
-                    }
-                }
-
-                if (!(await readIfPresent(staged.codepointsFile))) {
-                    const manifest = config.assetTypes === undefined || config.assetTypes.includes('json')
-                        ? await readIfPresent(paths.manifest)
-                        : await readRecordedAsset(paths.manifest, (await readAssetInventory(paths.inventoryPath)).get('json'));
-
-                    if (manifest !== undefined) {
-                        await writeFile(staged.manifest, manifest);
-                    }
-                }
-
-                for (const [index, row] of rows.entries()) {
-                    await writeFile(join(stage.inputDir, row.filename), uploads[index].svg, { flag: 'wx' });
-                }
-
-                if (!(await readGalleryState(staged.galleryPath))) {
-                    const baseline = { codepoints: {}, batches: Object.fromEntries((await svgIds(config.inputDir)).map(id => { return [id, 0]; })) };
-                    await writeFile(staged.galleryPath, JSON.stringify(baseline));
-                }
-
-                await generateIconFont(stage);
-                for (const [index, row] of rows.entries()) {
-                    await copyNewFile(join(config.inputDir, row.filename), uploads[index].svg, rollback);
-                }
-                for (const [live, stagedPath] of stateFiles) {
-                    const bytes = await readIfPresent(stagedPath);
-
-                    if (bytes !== undefined) {
-                        await publishFile(live, bytes, rollback);
-                    }
-                }
-                const inventory = await readAssetInventory(staged.inventoryPath);
-                const name = config.name ?? 're-svg-icons';
-                for (const extension of inventory.keys()) {
-                    if (!/^(?:woff2?|ttf|eot|svg|css|scss|sass|json|html|ts|icon-data\.(?:ts|js))$/.test(extension)) {
-                        continue;
-                    }
-
-                    const filename = `${name}.${extension}`;
-                    const bytes = await readIfPresent(join(stage.outputDir, filename));
-
-                    if (bytes !== undefined) {
-                        await publishFile(join(config.outputDir, filename), bytes, rollback);
-                    }
-                }
-
-                if (config.reactComponent && !(await readIfPresent(config.reactComponent))) {
-                    const state = await readGalleryState(staged.galleryPath);
-
-                    if (!state) {
-                        throw new Error('The generator did not save the icon set.');
-                    }
-
-                    const wrapper = createReactFiles(config.reactComponent, config.outputDir, name, state.codepoints, config.reactComponentName ?? 'Icon');
-                    await copyNewFile(config.reactComponent, wrapper.component, rollback);
-                }
-
-                return { rows, result: await refresh() };
-            }
-            catch (error) {
-                const failures: unknown[] = [];
-                for (const undo of rollback.reverse()) {
-                    try {
-                        await undo();
-                    }
-                    catch (failure) {
-                        failures.push(failure);
-                    }
-                }
-
-                if (failures.length) {
-                    throw new Error(`Import failed and some files could not be restored: ${[error, ...failures].join('; ')}`);
-                }
-
-                throw error;
-            }
-            finally {
-                await rm(temp, { recursive: true, force: true });
-            }
+        const temp = await mkdtemp(join(tmpdir(), 're-svg-gallery-import-'));
+        const inputDir = join(temp, 'input');
+        const sources = rows.map((row, index) => {
+            return { path: join(config.inputDir, row.filename), after: uploads[index].svg };
         });
-    }, 'Generated assets');
+
+        try {
+            await cp(config.inputDir, inputDir, {
+                recursive: true,
+                filter: async (source) => {
+                    if (resolve(source) === resolve(config.inputDir)) {
+                        return true;
+                    }
+
+                    if (basename(source).startsWith('.')) {
+                        return false;
+                    }
+
+                    const entry = await lstat(source);
+                    return entry.isDirectory() || extname(source).toLowerCase() === '.svg';
+                }
+            });
+
+            for (const source of sources) {
+                await writeFile(join(inputDir, basename(source.path)), source.after, { flag: 'wx' });
+            }
+
+            const changes = await planGeneration({ ...config, inputDir }, existing);
+            return { rows, result: await publishFiles([...sources, ...changes], refresh) };
+        } finally {
+            await rm(temp, { recursive: true, force: true });
+        }
+    });
 }
