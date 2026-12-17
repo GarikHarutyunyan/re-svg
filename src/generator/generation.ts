@@ -61,6 +61,18 @@ export async function planGeneration(config: ResolvedGenerationConfig, existingI
         assets.set(react.dataExtension, react.data);
     }
 
+    // Vite can resolve the .js sibling before the .ts source. Keep both owned modules in sync.
+    if (react) {
+        const sibling = react.dataExtension === 'icon-data.ts' ? 'icon-data.js' : 'icon-data.ts';
+        const path = join(outputDir, name + '.' + sibling);
+        const before = await checkAssetDestination(path, sibling, inventory);
+        assets.delete(sibling);
+
+        if (before) {
+            assets.set(sibling, renderReactIconData(name, active, sibling === 'icon-data.ts'));
+        }
+    }
+
     for (const [extension, after] of assets) {
         const path = join(outputDir, name + '.' + extension);
         let before: Buffer | undefined;

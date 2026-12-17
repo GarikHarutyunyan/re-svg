@@ -22,6 +22,7 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
 
     const picker = useRef<HTMLInputElement>(null);
 
+    const [version, setVersion] = useState('');
     const [uploads, setUploads] = useState<IUpload[]>([]);
     const [review, setReview] = useState<IUploadReview[]>([]);
     const [warning, setWarning] = useState('');
@@ -41,7 +42,8 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
                 .then(result => {
                     if (!abort.signal.aborted) {
                         setWarning(result.warning ?? '');
-                        setReview(result.rows ?? []);
+                        setVersion(result.version ?? '');
+                        setReview(result.version ? result.rows ?? [] : []);
                     }
                 })
                 .catch(reason => {
@@ -63,6 +65,7 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
         }
 
         setError('');
+        setVersion('');
         setReview([]);
         setWarning('');
         try {
@@ -98,6 +101,7 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
 
     const update = (next: IUpload[]) => {
         setError('');
+        setVersion('');
         setReview([]);
         setWarning('');
         setUploads(next);
@@ -107,7 +111,7 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
         setIsBusy(true);
         setError('');
         try {
-            const result = await host.importIcons(uploads);
+            const result = await host.importIcons(uploads, version);
 
             if (result.imported) {
                 update([]);
@@ -119,6 +123,8 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
             }
         }
         catch (reason) {
+            setReview([]);
+            setVersion('');
             setError(reason instanceof Error ? reason.message : String(reason));
         }
         finally {

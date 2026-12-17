@@ -8,6 +8,7 @@ export interface IConfigFile {
     warning?: string;
 }
 export interface IImportResponse {
+    version?: string;
     rows?: IUploadReview[];
     imported?: boolean;
     warning?: string;
@@ -19,7 +20,7 @@ export interface IGalleryHost {
     loadConfig: (signal?: AbortSignal) => Promise<IConfigFile>;
     saveConfig: (contents: string, version: string) => Promise<IConfigFile>;
     reviewUploads: (uploads: IUpload[], signal?: AbortSignal) => Promise<IImportResponse>;
-    importIcons: (uploads: IUpload[]) => Promise<IImportResponse>;
+    importIcons: (uploads: IUpload[], version: string) => Promise<IImportResponse>;
     loadGallery: (signal?: AbortSignal) => Promise<IGalleryData>;
     copyText: (text: string) => Promise<void>;
 }
