@@ -219,6 +219,8 @@ test('gallery reports each SVG problem, rechecks changed uploads and accepts a c
   assert.deepEqual((await readdir(input)).sort(), ['arrow-left.svg', 'base.svg', 'broken.svg']);
   const saved = JSON.parse(await readFile(mapping, 'utf8'));
   assert.equal(saved.base, original.base);
+  assert.equal(typeof saved['arrow-left'], 'number');
+  assert.equal(typeof saved.broken, 'number');
   assert.equal(new Set([saved.base, saved['arrow-left'], saved.broken]).size, 3);
 });
 
