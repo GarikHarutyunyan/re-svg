@@ -1,5 +1,7 @@
 # re-svg-pack
 
+[![npm version](https://img.shields.io/npm/v/re-svg-pack.svg)](https://www.npmjs.com/package/re-svg-pack)
+
 Turn a folder of SVGs into typed icons for React. Generate an icon font and an editable `<Icon />` component, get autocomplete through `IconName`, and preview or import icons in a local gallery.
 
 ## Try the gallery
