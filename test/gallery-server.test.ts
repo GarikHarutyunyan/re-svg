@@ -139,6 +139,91 @@ test('reports missing gallery config and invalid input directories before listen
   assert.match(missingInput.stderr, /SVG input folder does not exist/);
 });
 
+test('gallery reports each SVG problem, rechecks changed uploads and accepts a corrected retry', async t => {
+  const { directory, startDev } = await galleryFixture(t);
+  const input = join(directory, 'icons');
+  const output = join(directory, 'assets');
+  await mkdir(input);
+  await writeFile(join(directory, 're-svg.config.json'), JSON.stringify({
+    inputDir: 'icons', outputDir: 'assets', name: 'app', fontTypes: ['woff2']
+  }));
+  await writeFile(join(input, 'base.svg'), svg);
+  const initial = spawnSync(process.execPath, [cli], { cwd: directory, encoding: 'utf8' });
+  assert.equal(initial.status, 0, initial.stderr);
+  const url = new URL(await startDev(['dev']));
+  const send = (path: string, uploads: unknown, version?: string) => {
+    const headers = new Headers({ 'Content-Type': 'application/json', Origin: url.origin });
+
+    if (version) {
+      headers.set('If-Match', version);
+    }
+
+    return fetch(new URL(path, url), {
+      method: 'POST', headers, body: JSON.stringify(uploads), signal: AbortSignal.timeout(10000)
+    });
+  };
+  const snapshot = async () => {
+    const files = await readdir(output, { recursive: true, withFileTypes: true });
+    const contents = new Map<string, Buffer>();
+
+    for (const file of files) {
+      if (file.isFile()) {
+        const path = join(file.parentPath, file.name);
+        contents.set(path, await readFile(path));
+      }
+    }
+
+    return contents;
+  };
+  const before = await snapshot();
+  const mapping = join(output, '.re-svg/app/codepoints.json');
+  const original = JSON.parse(await readFile(mapping, 'utf8'));
+  const valid = { original: 'arrow.svg', name: 'arrow-left', svg };
+  const mixed = [
+    valid,
+    { original: 'broken.svg', name: 'broken', svg: '<svg><g></svg>' },
+    { original: 'root.svg', name: 'root', svg: '<html/>' },
+    { original: 'namespace.svg', name: 'namespace', svg: '<svg xmlns="urn:other"/>' },
+    { original: 'legacy.svg', name: 'legacy', svg: '<!DOCTYPE svg>' + svg },
+    { original: 'picture.png', name: 'picture', svg },
+    { original: 'copy.svg', name: 'base', svg },
+    { original: 'bad-name.svg', name: '../outside', svg }
+  ];
+  const review = await send('/api/review', mixed);
+  assert.equal(review.status, 200);
+  const { rows } = await review.json();
+  assert.deepEqual(rows[0], { filename: 'arrow-left.svg', id: 'arrow-left' });
+  assert.match(rows[1].error, /Malformed XML/);
+  assert.match(rows[2].error, /<svg> root/);
+  assert.match(rows[3].error, /namespace.*xmlns/);
+  assert.match(rows[4].error, /Remove the DOCTYPE/);
+  assert.match(rows[5].error, /\.svg extension/);
+  assert.match(rows[6].error, /already exists/);
+  assert.match(rows[7].error, /valid filename/);
+
+  const corrected = [valid, { ...mixed[1], svg }];
+  const clean = await (await send('/api/review', corrected)).json();
+  assert.deepEqual(clean.rows[1], { filename: 'broken.svg', id: 'broken' });
+
+  // Bypass the dialog and change the content after a successful review.
+  const rejected = await send('/api/import', mixed.slice(0, 2), clean.version);
+  assert.equal(rejected.status, 409);
+  assert.deepEqual(await rejected.json(), { imported: false, rows: rows.slice(0, 2) });
+  assert.deepEqual(await readdir(input), ['base.svg']);
+  assert.equal(await readFile(join(input, 'base.svg'), 'utf8'), svg);
+  assert.deepEqual(await snapshot(), before);
+
+  const retry = await send('/api/import', corrected, clean.version);
+  assert.equal(retry.status, 200, await retry.clone().text());
+  assert.equal((await retry.json()).imported, true);
+  assert.deepEqual((await readdir(input)).sort(), ['arrow-left.svg', 'base.svg', 'broken.svg']);
+  const saved = JSON.parse(await readFile(mapping, 'utf8'));
+  assert.equal(saved.base, original.base);
+  assert.equal(typeof saved['arrow-left'], 'number');
+  assert.equal(typeof saved.broken, 'number');
+  assert.equal(new Set([saved.base, saved['arrow-left'], saved.broken]).size, 3);
+});
+
 test('reviews and imports a renamed bulk SVG batch, then preserves its order across CLI generation', async t => {
   const { directory, startDev } = await galleryFixture(t);
   const input = join(directory, 'icons');
