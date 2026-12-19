@@ -67,6 +67,8 @@ The generated component imports the CSS and icon data using paths relative to th
 
 The scaffold delegates rendering to `re-svg-pack/react` and supplies the generated font family and codepoint map. The wrapper forwards standard span props such as `className` and `style`. Icons are decorative by default. Give a standalone icon an `aria-label` or `aria-labelledby` when it conveys meaning.
 
+For a custom wrapper, import `Icon` and the type `IIconProps` from `re-svg-pack/react`. The renderer requires `iconName`, `codepoints` and `fontFamily`. It accepts span props except `ref`, `children` and `dangerouslySetInnerHTML`. Import `IconName` from your generated wrapper for your project's names.
+
 You can rename the component or its export. Update the app's imports to match. Keep the font data and stylesheet imports in your component, or update them if you move the component or the generated files.
 
 ### Regenerate after changing SVGs
@@ -117,6 +119,17 @@ For example, change `<svg><g></svg>` in `arrow.svg` to `<svg><g></g></svg>` with
 **In the gallery**, each error appears beside its file. For a name collision, edit the proposed filename. For a content error, cancel the review, fix the source file and select the batch again. For example, remove the `<!DOCTYPE svg>` declaration before uploading a legacy icon. Local CLI and Node generation still accept legacy SVG doctypes.
 
 **Import SVGs** stays disabled while any row has an error. You can also remove a problem file to import the rest. The server checks the submitted files again before writing anything. If validation fails, no file in that batch is imported.
+
+## Upgrading from v0.8.0 to the v1.0 release candidate
+
+The candidate keeps the v0.8.0 CLI flags, JSON settings, Node exports and React imports. No config rewrite or wrapper replacement is required. Use Node.js 22 or newer. React projects need React 18 or 19.
+
+1. Stop any running gallery. Keep your SVGs, config, edited component and the output folder's `.re-svg` directory together. If you set `codepointsFile`, keep that file too. See [Stable glyph mappings](#stable-glyph-mappings) before changing output paths.
+2. Once the candidate is published, run `npm install --save-exact re-svg-pack@1.0.0-rc.1` in a React app. For a build-only installation, use `npm install -D --save-exact re-svg-pack@1.0.0-rc.1`. Check that `npx icon-gen --version` prints `1.0.0-rc.1`.
+3. Rerun your existing generation command or Node script. With the default config file, run `npx icon-gen`. Keep any existing `--config` argument. If you see a missing mapping warning, restore the original mapping and regenerate before shipping the new assets.
+4. Check that existing icons still render and your component edits are intact. For a React project, run your usual build and type checks. Restart the gallery with `npx icon-gen dev` and the same config.
+
+**Font-only projects** can keep `"assetTypes": []` to skip CSS. Omitting the option generates CSS by default. Configuring a React component always adds CSS, even with an empty list. Use `fontTypes` to choose the font files independently.
 
 ## Project configuration
 
@@ -180,6 +193,9 @@ Pass these flags for a one-off run. For repeat runs, you can set the directories
 - `-f, --formats <formats>` accepts `woff2`, `woff` and `ttf` separated by commas. The default is `woff2`.
 - `--fonts-url <url>` sets the font URL prefix in CSS. It defaults to `.`.
 - `--react-component <path>`: Create a React Icon component at a .tsx or .jsx path if that file is missing.
+- `--react-component-name <name>` sets the named component export for a new wrapper. The default is `Icon`.
+- `--codepoints-file <path>` selects the saved glyph mapping.
+- `--config <path>` selects a project config for generation or `icon-gen dev`.
 
 #### Examples
 
@@ -201,6 +217,8 @@ npx icon-gen --help
 ```
 
 ### Node API
+
+The package root exports `generateIconFont` as both a named and default export, plus the TypeScript type `IIconFontConfig`. Pass the settings directly. The function returns `Promise<void>` and rejects on failure. It does not read the CLI config automatically.
 
 ```ts
 import { generateIconFont } from 're-svg-pack';
