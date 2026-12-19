@@ -1,3 +1,8 @@
+# v0.8.0
+
+- The CLI and Node API now report SVG validation failures together in path order. If a file contains only a `<path>`, export the complete `<svg>` document and rerun `npx icon-gen` or retry the API call. Validation failures leave generated assets and glyph mappings unchanged.
+- Gallery upload review explains each error beside the file. For example, if one icon contains a `DOCTYPE`, cancel the review, remove the declaration and select the batch again. The gallery rechecks the batch on import and skips the entire batch if validation fails. Local generation still accepts legacy SVG doctypes.
+
 # v0.7.0
 
 - Removed `icon-gen demo`. Follow the README quickstart, run `npx icon-gen` and open the project gallery with `npx icon-gen dev`.

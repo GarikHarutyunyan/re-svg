@@ -102,6 +102,22 @@ The gallery uses the first verified font available in WOFF2, WOFF, TTF order. It
 
 See [Developing the gallery](CODE_GUIDELINES.md#developing-the-gallery) for the contributor workflow.
 
+## Fix SVG validation errors
+
+The CLI and Node API list failing files together, sorted by path relative to the SVG input folder. If validation fails, the generated files and saved codepoints stay unchanged.
+
+```text
+SVG validation failed:
+arrow.svg: Malformed XML. Check closing tags, attribute quotes and escaped characters.
+nested/star.svg: Expected an <svg> root. Export the complete SVG document.
+```
+
+For example, change `<svg><g></svg>` in `arrow.svg` to `<svg><g></g></svg>` with your artwork inside the group. If `nested/star.svg` contains only a `<path>`, export the full SVG with its `<svg>` wrapper and viewBox. Run `npx icon-gen` again or retry `generateIconFont(config)`.
+
+**In the gallery**, each error appears beside its file. For a name collision, edit the proposed filename. For a content error, cancel the review, fix the source file and select the batch again. For example, remove the `<!DOCTYPE svg>` declaration before uploading a legacy icon. Local CLI and Node generation still accept legacy SVG doctypes.
+
+**Import SVGs** stays disabled while any row has an error. You can also remove a problem file to import the rest. The server checks the submitted files again before writing anything. If validation fails, no file in that batch is imported.
+
 ## Project configuration
 
 ### Changes in v0.6.0
