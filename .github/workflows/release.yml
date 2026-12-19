@@ -46,11 +46,12 @@ jobs:
           test "$(git rev-parse "$TAG^{commit}")" = "$(git rev-parse HEAD)"
           git merge-base --is-ancestor HEAD origin/master
       - name: Test and pack
+        id: release
         run: |
           npm install --global npm@11.16.0 --ignore-scripts
           npm ci --ignore-scripts --no-audit --no-fund
           npm test
-          node dist/test-runtime/.github/scripts/release-notes.js "$TAG" "$RUNNER_TEMP/release-notes.md"
+          node dist/test-runtime/.github/scripts/release-notes.js "$TAG" "$RUNNER_TEMP/release-notes.md" >> "$GITHUB_OUTPUT"
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
       - name: Verify the packed CLI
         run: |
@@ -71,12 +72,12 @@ jobs:
             gh release download "$TAG" --pattern "$archive" --dir "$RUNNER_TEMP/existing"
             cmp "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/existing/$archive"
           else
-            gh release create "$TAG" "$RUNNER_TEMP/$archive" --verify-tag --draft \
+            gh release create "$TAG" "$RUNNER_TEMP/$archive" --verify-tag --draft --prerelease=${{ steps.release.outputs.prerelease }} \
               --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
           fi
       - name: Stage the archive for maintainer approval
         run: |
-          npm stage publish "$RUNNER_TEMP/re-svg-pack-${TAG#v}.tgz" --access public --tag latest
+          npm stage publish "$RUNNER_TEMP/re-svg-pack-${TAG#v}.tgz" --access public --tag "${{ steps.release.outputs.npm_tag }}"
           printf 'Approve **re-svg-pack@%s** under Staged Packages on npm, then run this workflow with tag **%s**.\n' \
             "${TAG#v}" "$TAG" >> "$GITHUB_STEP_SUMMARY"
 
@@ -89,16 +90,25 @@ jobs:
       TAG: ${{ inputs.tag }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Verify release metadata from the annotated tag
+        id: release
+        run: |
+          git check-ref-format "refs/tags/$TAG"
+          test "$(git cat-file -t "refs/tags/$TAG")" = tag
+          git merge-base --is-ancestor "refs/tags/$TAG^{commit}" HEAD
+          # Use the verifier from master even if the tagged manifest is older.
+          git restore --source="refs/tags/$TAG" -- package.json RELEASE_NOTES.md
+          node .github/scripts/release-notes.ts "$TAG" "$RUNNER_TEMP/release-notes.md" >> "$GITHUB_OUTPUT"
       - name: Verify npm publication and publish the draft
         run: |
-          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "Expected a release tag in vX.Y.Z form." >&2
-            exit 1
-          fi
           version="${TAG#v}"
           archive="re-svg-pack-$version.tgz"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$archive" --dir "$RUNNER_TEMP"
@@ -108,6 +118,6 @@ jobs:
             echo "The public npm version is missing or its integrity differs from the draft archive." >&2
             exit 1
           fi
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=${{ steps.release.outputs.prerelease }}
           printf 'Verified [re-svg-pack@%s](https://www.npmjs.com/package/re-svg-pack/v/%s) and published the GitHub Release.\n' \
             "$version" "$version" >> "$GITHUB_STEP_SUMMARY"
