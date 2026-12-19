@@ -1,5 +1,7 @@
 # re-svg-pack
 
+[![npm version](https://img.shields.io/npm/v/re-svg-pack.svg)](https://www.npmjs.com/package/re-svg-pack)
+
 Turn a folder of SVGs into typed icons for React. Generate an icon font and an editable `<Icon />` component, get autocomplete through `IconName`, and preview or import icons in a local gallery.
 
 ## Try the gallery
@@ -99,6 +101,22 @@ For the reference or snippet, import `IconName` and, for a snippet, the configur
 The gallery uses the first verified font available in WOFF2, WOFF, TTF order. It needs no HTML or public JSON output. The gallery checks the selected fonts against the latest successful generation. If no current font is available, select a format and run `npx icon-gen` before starting the gallery. Restart the gallery to load changes made with the CLI or edits made to the config outside the gallery.
 
 See [Developing the gallery](CODE_GUIDELINES.md#developing-the-gallery) for the contributor workflow.
+
+## Fix SVG validation errors
+
+The CLI and Node API list failing files together, sorted by path relative to the SVG input folder. If validation fails, the generated files and saved codepoints stay unchanged.
+
+```text
+SVG validation failed:
+arrow.svg: Malformed XML. Check closing tags, attribute quotes and escaped characters.
+nested/star.svg: Expected an <svg> root. Export the complete SVG document.
+```
+
+For example, change `<svg><g></svg>` in `arrow.svg` to `<svg><g></g></svg>` with your artwork inside the group. If `nested/star.svg` contains only a `<path>`, export the full SVG with its `<svg>` wrapper and viewBox. Run `npx icon-gen` again or retry `generateIconFont(config)`.
+
+**In the gallery**, each error appears beside its file. For a name collision, edit the proposed filename. For a content error, cancel the review, fix the source file and select the batch again. For example, remove the `<!DOCTYPE svg>` declaration before uploading a legacy icon. Local CLI and Node generation still accept legacy SVG doctypes.
+
+**Import SVGs** stays disabled while any row has an error. You can also remove a problem file to import the rest. The server checks the submitted files again before writing anything. If validation fails, no file in that batch is imported.
 
 ## Project configuration
 

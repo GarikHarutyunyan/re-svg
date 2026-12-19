@@ -2,8 +2,7 @@ import { cp, lstat, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, extname, join, relative, resolve } from 'node:path';
 
-import { parser } from 'sax';
-
+import { svgProblem } from '../../generator/svg-diagnostics';
 import { planGeneration, withGenerationLocks } from '../../generator/generation';
 import { iconId } from '../../generator/icon-id';
 import { publishFiles } from '../../filesystem/publish-files';
@@ -21,33 +20,6 @@ export interface IUploadReview {
     filename: string;
     id: string;
     error?: string;
-}
-
-function validSvg(svg: string): boolean {
-    let valid = true;
-    let root: string | undefined;
-    const xml = parser(true, { xmlns: true });
-    xml.onerror = () => { valid = false; };
-    xml.ondoctype = () => { valid = false; };
-    xml.onopentag = tag => {
-        if (!('local' in tag)) {
-            valid = false;
-            return;
-        }
-
-        root ??= tag.local;
-
-        if (tag.local === 'svg' && tag.uri && tag.uri !== 'http://www.w3.org/2000/svg') {
-            valid = false;
-        }
-    };
-    try {
-        xml.write(svg).close();
-    }
-    catch {
-        return false;
-    }
-    return valid && root === 'svg';
 }
 
 async function svgIds(root: string, folder = root): Promise<string[]> {
@@ -82,10 +54,13 @@ function validateUploads(config: IIconFontConfig, uploads: IUpload[], existing: 
         const id = iconId({ relativeFilePath: filename });
         const row: IUploadReview = { filename, id };
 
-        if (!/\.svg$/i.test(upload.original) || !validSvg(upload.svg)) {
-            row.error = 'Choose a valid SVG file.';
-        }
-        else if (!stem || stem.startsWith('.') || /[<>:"/\\|?*\x00-\x1f]/.test(stem) ||
+        const problem = /\.svg$/i.test(upload.original)
+            ? svgProblem(upload.svg, 'upload')
+            : 'Choose a file with the .svg extension.';
+
+        if (problem) {
+            row.error = problem;
+        } else if (!stem || stem.startsWith('.') || /[<>:"/\\|?*\x00-\x1f]/.test(stem) ||
             /[. ]$/.test(stem) || /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(stem) ||
             Buffer.byteLength(filename) > 200 || !id || id in Object.prototype) {
             row.error = 'Enter a valid filename inside the SVG input folder.';

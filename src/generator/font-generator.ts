@@ -1,4 +1,7 @@
+import { readFile } from 'node:fs/promises';
 import { toNamespacedPath } from 'node:path';
+
+import { svgProblem } from './svg-diagnostics';
 
 import type { RunnerOptions } from '@denysvuika/fantasticon';
 
@@ -18,6 +21,26 @@ export async function discoverIcons(config: ResolvedGenerationConfig, canBeEmpty
 
     try {
         const result = await run([], []);
+        const failures: string[] = [];
+
+        for (const { relativePath, absolutePath } of Object.values(result.assetsIn)) {
+            let problem: string | undefined;
+
+            try {
+                problem = svgProblem(await readFile(absolutePath, 'utf8'), 'generation');
+            } catch {
+                problem = 'Cannot read file. Check that the file exists and is readable.';
+            }
+
+            if (problem) {
+                failures.push(relativePath.split('\\').join('/') + ': ' + problem);
+            }
+        }
+
+        if (failures.length) {
+            throw new Error('SVG validation failed:\n' + failures.sort().join('\n'));
+        }
+
         ids = Object.keys(result.assetsIn);
     } catch (error) {
         if (canBeEmpty && error instanceof Error && error.message === 'No SVGs found in ' + inputDir) {
