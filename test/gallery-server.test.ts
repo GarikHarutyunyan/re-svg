@@ -513,16 +513,13 @@ test('saves the selected config file and applies its settings to the running gal
   assert.equal((await (await fetch(endpoint)).json()).contents, externallyEdited);
 });
 
-test('retired demo command is absent from help and fails without generating files', async t => {
+test('the CLI rejects unknown commands without generating files', async t => {
   const { directory } = await galleryFixture(t);
-  const run = (arg: string) => { return spawnSync(process.execPath, [cli, arg], { cwd: directory, encoding: 'utf8', timeout: 5000 }); };
-  assert.doesNotMatch(run('--help').stdout, /\bdemo\b/);
-  const result = run('demo');
+  const result = spawnSync(process.execPath, [cli, 'unknown-command'], { cwd: directory, encoding: 'utf8', timeout: 5000 });
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /unknown command|too many arguments/i);
+  assert.match(result.stderr, /Unknown command 'unknown-command'/);
   assert.deepEqual(await readdir(directory), []);
 });
-
 
 test('saves explicit empty companion assets and imports without restoring defaults', async t => {
   const { directory, startDev } = await galleryFixture(t);

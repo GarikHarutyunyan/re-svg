@@ -133,13 +133,9 @@ The candidate keeps the v0.8.0 CLI flags, JSON settings, Node exports and React 
 
 ## Project configuration
 
-### Changes in v0.6.0
+For projects created before v0.6.0, follow the [migration notes](https://github.com/GarikHarutyunyan/re-svg/blob/master/RELEASE_NOTES.md#v060) before regenerating. Keep your [saved codepoints](#stable-glyph-mappings). If an old public JSON file is your only mapping, back it up and set `codepointsFile` to a writable copy.
 
-- Move flat JSON keys `reactComponent` and `reactComponentName` into `react.componentPath` and `react.componentName`.
-- Before starting the gallery, remove `eot` and `svg` from `fontTypes`, and remove `html`, `json`, `ts`, `scss` and `sass` from `assetTypes`. Delete both settings for the defaults. SVG remains the input format. Use `icon-gen dev` for previews and the wrapper’s `IconName` export for typed names.
-- Earlier EOT files could contain bytes outside the font. Stop distributing them. Generation leaves old outputs on disk, so check your static asset folder and update imports before removing unused files.
-- Import `IIconProps` from `re-svg-pack/react` and `IIconFontConfig` from `re-svg-pack`. Update older editable wrappers that still import `IconProps`. Regeneration preserves those files.
-- Keep the saved codepoint mapping. If the only copy of your assignments is the public font JSON, set `codepointsFile` to that JSON path before regenerating, or copy it outside the output directory and point `codepointsFile` to the copy. The selected file becomes the writable mapping. The generator no longer imports public JSON automatically.
+**Stop distributing old EOT files.** They may contain bytes outside the font. Generation leaves these files on disk, so check your public assets before deploying.
 
 ### Config file
 

@@ -32,7 +32,7 @@ export function fontPaths(config: Pick<ResolvedGenerationConfig, 'outputDir' | '
         throw new Error('Set a custom codepointsFile outside the reserved .re-svg directory.');
     }
 
-    return { stateDir, codepointsFile, inventoryPath: join(stateDir, 'assets.json'), galleryPath: join(stateDir, 'gallery.json') };
+    return { codepointsFile, inventoryPath: join(stateDir, 'assets.json'), galleryPath: join(stateDir, 'gallery.json') };
 }
 
 export interface IGalleryState {

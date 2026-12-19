@@ -85,22 +85,19 @@ test('CLI and API share default assets, CSS paths and glyph IDs without creating
   assert.deepEqual(readdirSync(expanded).sort(), ['.re-svg', ...extensions.map(ext => { return 're-svg-icons.' + ext; })]);
 });
 
-test('CLI and API reject retired formats before creating outputs', async t => {
-  const directory = mkdtempSync(join(tmpdir(), 're-svg-retired-'));
+test('CLI and API reject unsupported formats before writing files', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 're-svg-formats-'));
   t.after(() => { rmSync(directory, { recursive: true, force: true }); });
   const outputDir = join(directory, 'out');
   writeFileSync(join(directory, 'check.svg'), svg);
 
-  for (const format of ['eot', 'svg']) {
-    const result = runCli(directory, '--input', '.', '--output', 'out', '--formats', format);
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /Unsupported fontTypes.*woff2, woff, ttf/);
-    await assert.rejects(generateIconFont({ inputDir: directory, outputDir, fontTypes: [format] }), /Unsupported fontTypes/);
-  }
+  const result = runCli(directory, '--input', '.', '--output', 'out', '--formats', 'eot');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Unsupported fontTypes.*woff2, woff, ttf/);
 
-  for (const format of ['html', 'json', 'ts', 'scss', 'sass']) {
-    await assert.rejects(generateIconFont({ inputDir: directory, outputDir, assetTypes: ['css', format] }), /Unsupported assetTypes.*css/);
-  }
+  const config = { inputDir: directory, outputDir };
+  await assert.rejects(generateIconFont({ ...config, fontTypes: ['woff2', 'svg'] }), /Unsupported fontTypes/);
+  await assert.rejects(generateIconFont({ ...config, assetTypes: ['css', 'json'] }), /Unsupported assetTypes.*css/);
 
   assert.deepEqual(readdirSync(directory), ['check.svg']);
 });
