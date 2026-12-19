@@ -30,9 +30,22 @@ test('gallery uses configured fonts after switching formats and adding an icon',
     await writeFile(join(inputDir, 'first.svg'), svg);
     const config = resolveGenerationConfig({ inputDir, outputDir, assetTypes: [] });
     await generateIconFont({ ...config, fontTypes: ['woff2'] });
+
+    // Saved icon history alone cannot verify the font on disk.
+    const statePath = join(outputDir, '.re-svg/re-svg-icons/gallery.json');
+    const { batches, codepoints } = JSON.parse(await readFile(statePath, 'utf8'));
+    // A nonzero batch distinguishes preserved history from a fresh first batch.
+    batches.first = 7;
+    await writeFile(statePath, JSON.stringify({ batches, codepoints }));
+    const unverified = await buildGallery(config);
+    assert.equal(unverified.font, undefined);
+    assert.match(unverified.props.fontWarning ?? '', /run icon-gen/);
+
     await generateIconFont({ ...config, fontTypes: ['ttf', 'woff', 'woff2'] });
     const formats = { ...config, fontTypes: ['ttf', 'woff', 'woff2'] };
-    assert.equal((await buildGallery(formats)).font?.mime, 'font/woff2');
+    const regenerated = await buildGallery(formats);
+    assert.deepEqual(regenerated.props.state, { batches, codepoints });
+    assert.equal(regenerated.font?.mime, 'font/woff2');
     const oldFont = await readFile(join(outputDir, 're-svg-icons.woff2'));
     await rm(join(outputDir, 're-svg-icons.woff2'));
     assert.equal((await buildGallery(formats)).font?.mime, 'font/woff');

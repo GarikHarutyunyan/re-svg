@@ -1,16 +1,10 @@
 import { promises as fs } from 'fs';
 import { dirname } from 'path';
 
-import { readFileIfPresent } from './generated-assets';
-
 const firstCodepoint = 0xF101;
 const lastBmpPrivateUse = 0xF8FF;
 const firstSupplementaryPrivateUse = 0xF0000;
 const lastSupplementaryPrivateUse = 0xFFFFD;
-
-export async function readCodepoints(path: string): Promise<Map<string, number> | undefined> {
-    return parseCodepoints(path, await readFileIfPresent(path));
-}
 
 export function parseCodepoints(path: string, bytes?: Buffer): Map<string, number> | undefined {
     if (!bytes) {
