@@ -6,7 +6,7 @@ Read [CODE_GUIDELINES.md](CODE_GUIDELINES.md) before changing code. Apply its un
 
 ## Planning a release
 
-Choose the scope and version during roadmap discussion. Create a fresh `release/vX.Y.Z` branch from `master` for each release. Keep one active branch for the next planned release. An urgent production patch may have a concurrent release branch as described below.
+Choose the scope and version during roadmap discussion. Create a fresh `release/vX.Y.Z` or `release/vX.Y.Z-rc.N` branch from `master` for each release. Keep one active branch for the next planned release. An urgent production patch may have a concurrent release branch as described below.
 
 ## Developing features and fixes
 
@@ -17,13 +17,15 @@ Choose the scope and version during roadmap discussion. Create a fresh `release/
 
 ## Versioning
 
+For a release candidate, append `-rc.N` to the target version, starting with `-rc.1` and incrementing N for each new candidate. Keep the suffix in both npm manifests, the release branch, release notes and annotated tag. Publish candidates under npm `next` as GitHub prereleases. Reserve npm `latest` for stable releases.
+
 Use three numeric components, `X.Y.Z`, for major, minor, and patch. Before 1.0, increment the patch for fixes and the minor for new features or breaking API changes. From 1.0 onward, increment the major for breaking changes, the minor for backward-compatible features, and the patch for backward-compatible fixes. Choose the highest increment required by the release and reset lower components to zero.
 
 ## Shipping a release
 
 1. Open a PR from the release branch to `master`. Update `package.json` once per release, on the release branch before merge. Verify that its version matches the release branch and intended tag, with the `v` prefix used only in the branch and tag names.
 2. Include user-facing release notes in the release PR. Summarize features and fixes, and call out breaking changes and any required migration steps.
-3. Merge the release PR into `master` using a merge commit. Immediately create the annotated tag `vX.Y.Z` on that exact merge commit. Use its commit SHA so a later update to `master` cannot move the tag target.
+3. Merge the release PR into `master` using a merge commit. Immediately create the annotated tag `vX.Y.Z` or `vX.Y.Z-rc.N` on that exact merge commit. Use its commit SHA so a later update to `master` cannot move the tag target.
 4. Follow [RELEASING.md](RELEASING.md) to stage the npm release from the tag, get maintainer approval, and finalize the GitHub Release.
 
 ## Urgent production patches
