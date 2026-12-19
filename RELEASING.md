@@ -9,6 +9,12 @@ In the re-svg-pack package settings on npm, add a GitHub Actions trusted publish
 - For a candidate such as `1.0.0-rc.1`, use `release/v1.0.0-rc.1`, the notes heading `# v1.0.0-rc.1` and the annotated tag `v1.0.0-rc.1`. Start at 1 and increment for each new candidate without leading zeros. The workflow stages under npm `next` and marks the GitHub release as a prerelease.
 - For a stable release such as `1.0.0`, omit the suffix everywhere. The workflow stages under npm `latest` and publishes a regular GitHub release.
 
+## Rehearse the React quickstart
+
+Run `npm run test:react` from the repository root after `npm ci`. Use Node 24, installed Google Chrome and access to the npm registry. To test an existing candidate archive, run `npm run test:react -- ./re-svg-pack-1.0.0-rc.1.tgz`. Without an archive the check packs the current checkout.
+
+The check installs two temporary Vite apps, builds their JSX and TSX wrappers, and checks the default CSS and WOFF2 outputs. Headless Chrome verifies the generated font renders each icon before and after a gallery import. TypeScript must accept both generated names and reject a missing name. CI runs this check on Ubuntu with Node 24.
+
 ## Ship a version
 
 1. Update the version in package.json and package-lock.json together with `npm version --no-git-tag-version <version>` and add a matching top-level heading such as `# v0.4.0` to RELEASE_NOTES.md. Merge the release PR into master and push an annotated tag on that merge commit.

@@ -31,3 +31,6 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm test
+      - name: Verify packed JS and TS React apps in Chrome
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        run: npm run test:react

@@ -44,6 +44,7 @@
     "test": "npm run build && tsc -p tsconfig.test.json && cd dist/test-runtime && node --test",
     "prepare": "npm run build",
     "prepublishOnly": "npm run build && npm run test:pack",
+    "test:react": "npm run build && tsc -p tsconfig.test.json && node dist/test-runtime/.github/scripts/react-install.js",
     "test:pack": "npm pack --dry-run",
     "dev:gallery": "vite",
     "clean": "node -e \"require('node:fs').rmSync('lib',{recursive:true,force:true})\""
@@ -77,6 +78,7 @@
     "@types/sax": "^1.2.7",
     "@vitejs/plugin-react": "^6.3.1",
     "clsx": "^2.1.1",
+    "playwright-core": "^1.66.0",
     "react": "^19.0.0",
     "react-dom": "^19.3.1",
     "typescript": "^5.3.3",
