@@ -54,10 +54,13 @@ function validateUploads(config: IIconFontConfig, uploads: IUpload[], existing: 
         const id = iconId({ relativeFilePath: filename });
         const row: IUploadReview = { filename, id };
 
-        if (!/\.svg$/i.test(upload.original) || svgProblem(upload.svg, 'upload')) {
-            row.error = 'Choose a valid SVG file.';
-        }
-        else if (!stem || stem.startsWith('.') || /[<>:"/\\|?*\x00-\x1f]/.test(stem) ||
+        const problem = /\.svg$/i.test(upload.original)
+            ? svgProblem(upload.svg, 'upload')
+            : 'Choose a file with the .svg extension.';
+
+        if (problem) {
+            row.error = problem;
+        } else if (!stem || stem.startsWith('.') || /[<>:"/\\|?*\x00-\x1f]/.test(stem) ||
             /[. ]$/.test(stem) || /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(stem) ||
             Buffer.byteLength(filename) > 200 || !id || id in Object.prototype) {
             row.error = 'Enter a valid filename inside the SVG input folder.';
