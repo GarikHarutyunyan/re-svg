@@ -22,6 +22,8 @@ test('inspects SVG structure and keeps legacy doctypes local', () => {
       assert.match(svgProblem(source, context) ?? '', /Malformed XML/);
     }
 
+    assert.match(svgProblem('<svg><path id="a" id="b"/></svg>', context) ?? '', /Duplicate XML attribute/);
+    assert.equal(svgProblem('<svg id="a"><g id="b"/><g id="c"/></svg>', context), undefined);
     assert.match(svgProblem('', context) ?? '', /root/);
     assert.match(svgProblem('<html><svg/></html>', context) ?? '', /root/);
     assert.match(svgProblem('<svg/><svg/>', context) ?? '', /Multiple root/);

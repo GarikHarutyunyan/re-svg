@@ -9,6 +9,16 @@ export function svgProblem(source: string, context: 'upload' | 'generation'): st
     let depth = 0;
     let problem: string | undefined;
 
+    // SAX in namespace mode emits repeated attributes without reporting an XML error.
+    const attributes = new Set<string>();
+    xml.onopentagstart = () => { attributes.clear(); };
+    xml.onattribute = attribute => {
+        if (attributes.has(attribute.name)) {
+            problem ??= 'Duplicate XML attribute. Keep each attribute only once per element.';
+        }
+
+        attributes.add(attribute.name);
+    };
     xml.onerror = () => { problem ??= malformed; };
     xml.ondoctype = () => {
         // Local files with legacy SVG declarations already work in v0.7.0.
