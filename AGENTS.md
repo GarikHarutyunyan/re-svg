@@ -21,7 +21,7 @@ Read [CODE_GUIDELINES.md](CODE_GUIDELINES.md) before changing code. Apply its un
 
 ## Planning a release
 
-Choose the scope and version during roadmap discussion. Create a fresh `release/vX.Y.Z` or `release/vX.Y.Z-rc.N` branch from `master` for each release. Keep one active branch for the next planned release. An urgent production patch may have a concurrent release branch as described below.
+Choose the product, scope and version during roadmap discussion. Branch from `master` using `release/vX.Y.Z` or `release/vX.Y.Z-rc.N` for npm and `release/vscode-vX.Y.Z` for VS Code. Keep one active branch for the next planned release. An urgent production patch may have a concurrent release branch as described below.
 
 ## Developing features and fixes
 
@@ -32,16 +32,18 @@ Choose the scope and version during roadmap discussion. Create a fresh `release/
 
 ## Versioning
 
-For a release candidate, append `-rc.N` to the target version, starting with `-rc.1` and incrementing N for each new candidate. Keep the suffix in both npm manifests, the release branch, release notes and annotated tag. Publish candidates under npm `next` as GitHub prereleases. Reserve npm `latest` for stable releases.
+Version npm and VS Code independently. For an npm release candidate, append `-rc.N` to the target version, starting with `-rc.1` and incrementing N for each new candidate. Keep the suffix in both root manifests, the release branch, release notes and annotated tag. Publish candidates under npm `next` as GitHub prereleases. Reserve npm `latest` for stable releases.
+
+For VS Code, use numeric versions even for Marketplace pre-releases. Select the channel when packaging. Keep the extension version, lockfile and changelog in `extensions/vscode/`. Leave the root npm version and release notes unchanged for extension-only releases.
 
 Use three numeric components, `X.Y.Z`, for major, minor, and patch. Before 1.0, increment the patch for fixes and the minor for new features or breaking API changes. From 1.0 onward, increment the major for breaking changes, the minor for backward-compatible features, and the patch for backward-compatible fixes. Choose the highest increment required by the release and reset lower components to zero.
 
 ## Shipping a release
 
-1. Open a PR from the release branch to `master`. Update `package.json` once per release, on the release branch before merge. Verify that its version matches the release branch and intended tag, with the `v` prefix used only in the branch and tag names.
+1. Open a PR from the release branch to `master`. Set the product version once on the release branch. Verify its manifest and lockfile agree with the branch and intended tag after removing the product prefix.
 2. Include user-facing release notes in the release PR. Summarize features and fixes, and call out breaking changes and any required migration steps.
-3. Merge the release PR into `master` using a merge commit. Immediately create the annotated tag `vX.Y.Z` or `vX.Y.Z-rc.N` on that exact merge commit. Use its commit SHA so a later update to `master` cannot move the tag target.
-4. Follow [RELEASING.md](RELEASING.md) to stage the npm release from the tag, get maintainer approval, and finalize the GitHub Release.
+3. Merge the release PR into `master` using a merge commit. Use its exact SHA for the annotated tag. Push only the intended tag, `vX.Y.Z` or `vX.Y.Z-rc.N` for npm and `vscode-vX.Y.Z` for VS Code.
+4. Follow [RELEASING.md](RELEASING.md) for the product's publication checks and approval. Before the first extension tag, verify that both tag isolation and the dedicated extension workflow are present on the release commit.
 
 ## Urgent production patches
 
