@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { createGalleryBridge } from '../extensions/vscode/webview/gallery-bridge';
+
+const data = {
+    revision: 1, font: 'test', state: { codepoints: { 'arrow-left': 0xf101 }, batches: {} },
+    copyMode: 'constant' as const, iconNamesById: { 'arrow-left': 'ArrowLeft' }
+};
+
+test('webview bridge matches concurrent responses, errors and cancellation', async () => {
+    const messages: Array<{ id: string; type: string; iconId?: string }> = [];
+    const bridge = createGalleryBridge(message => { messages.push(message as typeof messages[number]); });
+    const load = bridge.host.loadGallery();
+    const copy = bridge.host.copyIcon('arrow-left', data);
+    assert.deepEqual(messages.map(message => { return message.type; }), ['load', 'copy']);
+    assert.deepEqual(messages[1], { type: 'copy', id: messages[1].id, revision: 1, iconId: 'arrow-left' });
+    bridge.receive(null);
+    bridge.receive({ id: '0', result: {} });
+    bridge.receive({ id: 999, result: {} });
+    bridge.receive({ id: messages[1].id, result: 'IconName.ArrowLeft' });
+    assert.equal(await copy, 'IconName.ArrowLeft');
+    bridge.receive({ id: messages[0].id, result: data });
+    assert.deepEqual(await load, data);
+    const unconfirmed = bridge.host.copyIcon('arrow-left', data);
+    bridge.receive({ id: messages.at(-1)!.id });
+    await assert.rejects(unconfirmed, /Missing clipboard confirmation/);
+    const failure = bridge.host.loadGallery();
+    bridge.receive({ id: messages.at(-1)!.id, error: 'missing assets' });
+    await assert.rejects(failure, /missing assets/);
+    const abort = new AbortController();
+    const cancelled = bridge.host.loadGallery(abort.signal);
+    abort.abort();
+    await assert.rejects(cancelled, { name: 'AbortError' });
+    const count = messages.length;
+    await assert.rejects(bridge.host.loadGallery(abort.signal), { name: 'AbortError' });
+    assert.equal(messages.length, count);
+    bridge.receive({ id: messages.at(-1)!.id, result: data });
+});
+
+test('copy stays pinned to the visible preview until a refreshed font is ready', async () => {
+    const messages: Array<{ id: string; revision?: number }> = [];
+    const bridge = createGalleryBridge(message => { messages.push(message as typeof messages[number]); });
+    const refresh = bridge.host.loadGallery();
+    bridge.receive({ id: messages[0].id, result: { ...data, revision: 2, copyMode: 'name' } });
+    const next = await refresh;
+
+    // The old preview remains visible during font loading and after a decode failure.
+    const stale = bridge.host.copyIcon('arrow-left', data);
+    assert.equal(messages[1].revision, 1);
+    bridge.receive({ id: messages[1].id, error: 'The gallery changed. Refresh before copying.' });
+    await assert.rejects(stale, /gallery changed/);
+
+    const current = bridge.host.copyIcon('arrow-left', next);
+    assert.equal(messages[2].revision, 2);
+    bridge.receive({ id: messages[2].id, result: 'arrow-left' });
+    assert.equal(await current, 'arrow-left');
+});
+
+test('a recreated webview ignores late responses from the previous bridge', async () => {
+    const ids: string[] = [];
+    const post = (message: unknown) => { ids.push((message as { id: string }).id); };
+    const previous = createGalleryBridge(post);
+    const first = previous.host.loadGallery();
+    const current = createGalleryBridge(post);
+    const second = current.host.loadGallery();
+
+    current.receive({ id: ids[0], error: 'superseded' });
+    current.receive({ id: ids[1], result: data });
+    previous.receive({ id: ids[0], result: data });
+    assert.deepEqual(await Promise.all([first, second]), [data, data]);
+});
+
+test('webview bridge reports timeouts and synchronous transport failures', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const bridge = createGalleryBridge(() => {});
+    const request = bridge.host.loadGallery();
+    t.mock.timers.tick(15000);
+    await assert.rejects(request, /timed out/);
+    const failed = createGalleryBridge(() => { throw new Error('transport closed'); });
+    await assert.rejects(failed.host.copyIcon('arrow-left', data), /transport closed/);
+});

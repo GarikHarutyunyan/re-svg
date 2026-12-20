@@ -1,15 +1,13 @@
+import type { IGalleryData } from './GalleryApp/GalleryApp.types';
+
 export const copyModes = ['name', 'constant', 'component'] as const;
 export type GalleryCopyMode = typeof copyModes[number];
 export const defaultCopyMode: GalleryCopyMode = 'name';
 
-export const galleryCopyText = (id: string, mode: GalleryCopyMode, iconNames?: Readonly<Record<string, string>>, componentName?: string): string => {
-    if (mode === 'name' || !iconNames) {
-        return id;
-    }
+export const galleryCopyText = (id: string, mode: GalleryCopyMode, iconNamesById?: Readonly<Record<string, string>>, componentName?: string): string => {
+    const key = iconNamesById?.[id];
 
-    const key = Object.keys(iconNames).find(name => { return iconNames[name] === id; });
-
-    if (key === undefined) {
+    if (mode === 'name' || typeof key !== 'string') {
         return id;
     }
 
@@ -24,4 +22,12 @@ export const galleryCopyText = (id: string, mode: GalleryCopyMode, iconNames?: R
     return componentName && /^[A-Z][\w$]*$/.test(componentName)
         ? `<${componentName} iconName={${reference}} />`
         : id;
+};
+
+export const iconClipboardText = (data: IGalleryData, id: unknown): string => {
+    if (typeof id !== 'string' || !Object.prototype.hasOwnProperty.call(data.state.codepoints, id)) {
+        throw new Error('Unknown icon copy request. Refresh the gallery.');
+    }
+
+    return galleryCopyText(id, data.copyMode, data.iconNamesById, data.componentName);
 };

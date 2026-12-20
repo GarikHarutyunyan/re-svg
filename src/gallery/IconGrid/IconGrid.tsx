@@ -1,16 +1,20 @@
 import clsx from 'clsx';
+
+import { Icon } from '../../react';
+
 import styles from './IconGrid.module.css';
 
-import type { MouseEvent, ReactNode } from 'react';
+import type { MouseEvent } from 'react';
 
 interface IIconGridProps {
     icons: readonly string[];
-    onAdd: () => void;
+    onAdd?: () => void;
     onCopy: (id: string) => void;
-    renderIcon: (id: string) => ReactNode;
+    codepoints: Readonly<Record<string, number>>;
+    family?: string;
 }
 
-export const IconGrid = ({ icons, onAdd, onCopy, renderIcon }: IIconGridProps) => {
+export const IconGrid = ({ icons, onAdd, onCopy, codepoints, family }: IIconGridProps) => {
     const handleCopy = (event: MouseEvent<HTMLButtonElement>) => {
         const id = event.currentTarget.dataset.icon;
 
@@ -20,9 +24,10 @@ export const IconGrid = ({ icons, onAdd, onCopy, renderIcon }: IIconGridProps) =
     };
 
     const addClassName = clsx(styles.IconTile, styles.AddTile);
+    const canAdd = Boolean(onAdd);
     const tiles = icons.map(id => {
         const title = `Copy ${id}`;
-        const glyph = renderIcon(id);
+        const glyph = family && <Icon iconName={id} codepoints={codepoints} fontFamily={family}/>;
 
         return (<button className={styles.IconTile} key={id} type="button" data-icon={id} onClick={handleCopy} title={title}>
           <span className={styles.Glyph} aria-hidden="true">{glyph}</span>
@@ -31,10 +36,10 @@ export const IconGrid = ({ icons, onAdd, onCopy, renderIcon }: IIconGridProps) =
     });
 
     return (<div className={styles.IconGrid}>
-      <button className={addClassName} type="button" aria-label="Add SVG icons" onClick={onAdd}>
+      {canAdd && <button className={addClassName} type="button" aria-label="Add SVG icons" onClick={onAdd}>
         <span className={styles.Glyph} aria-hidden="true">+</span>
         <span>Add SVGs</span>
-      </button>
+      </button>}
       {tiles}
     </div>);
 };
