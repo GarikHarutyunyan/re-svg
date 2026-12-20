@@ -2,6 +2,21 @@
 
 Read [CODE_GUIDELINES.md](CODE_GUIDELINES.md) before changing code. Apply its unit-test requirements when adding or changing utilities.
 
+## Before implementation
+
+- During planning and before writing code, evaluate whether the proposed change is necessary, even if it is already in `ROADMAP.md`. Challenge items whose value no longer justifies the work.
+- Check whether existing functionality, tools or manual workflows already meet the need.
+- Prefer the simplest maintainable solution. Weigh maintenance costs against how often the solution will be used. Avoid unnecessary abstractions, dependencies, scripts, automation and duplicated functionality.
+- If a simpler approach meets the goal, explain it and recommend it before implementing the original proposal.
+- If implementation appears unnecessary, pause and discuss the recommendation with the user before writing code.
+- When the appropriate solution is clear, proceed without unnecessary confirmation.
+
+## During review
+
+- Review necessity and scope alongside correctness.
+- Identify code that can be removed, simplified or replaced with existing functionality.
+- Report unnecessary complexity as a review finding even when the implementation works correctly.
+
 ## Branch and release rules
 
 ## Planning a release
