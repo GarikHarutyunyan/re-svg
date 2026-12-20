@@ -1,14 +1,9 @@
-:global(:root) { color-scheme: light; font: 15px/1.5 system-ui, sans-serif; color: #1c2933; background: #f6f8fa; }
+:global(:root) { color-scheme: light; scrollbar-gutter: stable; font: 15px/1.5 system-ui, sans-serif; color: #1c2933; background: #f6f8fa; }
 :global(*) { box-sizing: border-box; }
 :global(body) { margin: 0; }
 :global(main) { max-width: 68rem; margin: 0 auto; padding: 3rem clamp(1rem, 5vw, 4rem); }
 :global(h1) { font-size: 2rem; letter-spacing: -.035em; margin: 0; }
 :global(h2) { font-size: 1.2rem; margin: 0; }
-:global(.gallery-nav) { display: flex; gap: .4rem; margin: 1.25rem 0; border-bottom: 1px solid #cbd5df; }
-:global(.gallery-nav) a { color: #475569; text-decoration: none; padding: .5rem .85rem; border-bottom: 2px solid transparent; }
-:global(.gallery-nav) a:hover { color: #125951; }
-:global(.gallery-nav) a[aria-current="page"] { color: #125951; border-bottom-color: #197269; font-weight: 600; }
-:global(.gallery-nav) a:focus-visible { outline: 2px solid #197269; outline-offset: 2px; }
 :global(button), :global(input) { font: inherit; }
 :global(button) { color: inherit; border: 1px solid #cbd5df; background: #fff; border-radius: .5rem; padding: .5rem .85rem; cursor: pointer; }
 :global(button:hover) { border-color: #197269; }

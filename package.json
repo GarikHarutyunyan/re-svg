@@ -45,6 +45,8 @@
     "prepare": "npm run build",
     "prepublishOnly": "npm run build && npm run test:pack",
     "test:pack": "npm pack --dry-run",
+    "start": "node playground/start.mts",
+    "playground:prepare": "node playground/start.mts --prepare",
     "dev:gallery": "vite",
     "clean": "node -e \"require('node:fs').rmSync('lib',{recursive:true,force:true})\""
   },

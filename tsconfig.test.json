@@ -5,6 +5,6 @@
     "rootDir": ".",
     "outDir": "./dist/test-runtime"
   },
-  "include": ["src", "test", ".github/scripts"],
+  "include": ["src", "test", ".github/scripts", "playground/prepare.ts", "playground/start.mts"],
   "exclude": ["node_modules", "dist"]
 }

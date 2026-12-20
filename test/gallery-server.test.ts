@@ -105,7 +105,9 @@ test('loads a custom gallery config and resolves its paths relative to that file
   const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
   assert.equal(response.status, 200);
   const html = await response.text();
-  assert.match(html, /href="\/config"/);
+  const configPage = await fetch(new URL('/config', url));
+  assert.equal(configPage.status, 200);
+  assert.equal(await configPage.text(), html);
   const saved = await (await fetch(new URL('/api/config', url))).json();
   assert.equal(saved.path, join(directory, 'settings', 'custom.json'));
   const gallery = await (await fetch(new URL('/api/gallery', url))).json();
@@ -431,7 +433,7 @@ test('saves the selected config file and applies its settings to the running gal
   const url = await startDev(['dev', '--config', './settings/custom.json']);
   const configPage = await fetch(new URL('/config', url));
   assert.equal(configPage.status, 200);
-  assert.match(await configPage.text(), /href="\/config">Config/);
+  assert.match(await configPage.text(), /src="\/app\.js"/);
   const endpoint = new URL('/api/config', url);
   const original = await (await fetch(endpoint)).json() as { path: string; contents: string; version: string };
   assert.equal(original.path, filename);
