@@ -1,7 +1,26 @@
 {
   "name": "re-svg",
-  "displayName": "Re Svg Preview",
-  "description": "Read-only gallery for generated Re Svg icon fonts.",
+  "publisher": "garikharutyunyan",
+  "icon": "assets/icon-curve.png",
+  "displayName": "Re Svg",
+  "description": "Browse generated Re Svg icons, search by ID and copy names, constants or JSX from a local project.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GarikHarutyunyan/re-svg.git",
+    "directory": "extensions/vscode"
+  },
+  "bugs": { "url": "https://github.com/GarikHarutyunyan/re-svg/issues" },
+  "keywords": ["svg", "icon font", "gallery", "React", "re-svg-pack"],
+  "preview": true,
+  "files": [
+    "dist/extension.cjs",
+    "assets/icon-curve.png",
+    "media/gallery.js",
+    "media/gallery.css",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
   "version": "0.1.0",
   "private": true,
   "license": "MIT",

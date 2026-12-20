@@ -45,9 +45,29 @@ For a tag that is already staged, finish the npm approval before running the fin
 
 ## VS Code
 
-Marketplace publishing is planned for EXT06. Wait for the dedicated `release-vscode.yml` workflow before pushing the first extension tag. The npm workflow alone cannot publish a VSIX.
+The [preview workflow](.github/workflows/release-vscode.yml) stages a VSIX for review. Publication is manual. Before tagging, confirm access to [Marketplace publisher management](https://marketplace.visualstudio.com/manage) for `garikharutyunyan`. The extension ID is `garikharutyunyan.re-svg`.
 
 1. Update the extension manifests and changelog. Leave the root npm version unchanged. Use the [Marketplace pre-release channel](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#prerelease-extensions) for the planned 0.1.0 through 0.4.0 previews. Each upload needs a distinct numeric version. Reserve 1.0.0 for stable after compatibility and cross-editor sign-off.
 2. Verify the release commit contains both workflows. Only the extension workflow should match `vscode-v0.1.0`. Use the tagging procedure above with `vscode-v0.1.0` in both commands and an extension-specific message. Never use the bare npm tag `v0.1.0` for the extension.
-3. The extension workflow should verify the annotated tag against the extension manifest and the merge commit on `master`, build and test the extension, and attach the VSIX to a draft GitHub Release. Package previews with `vsce package --pre-release`.
-4. Install that VSIX in a clean profile and verify the release checklist. After maintainer approval, publish the same artifact to the Marketplace. Mark preview releases as GitHub prereleases and keep all extension releases out of GitHub's Latest slot. Keep Marketplace credentials confined to the extension publishing job.
+3. The preview workflow verifies the annotated tag, merge commit on `master`, extension version and lockfile. It runs tests, builds the extension and packages it with `vsce package --pre-release`. A separate job attaches the VSIX to a draft GitHub prerelease.
+4. Install the draft VSIX in a clean profile. Check search, keyboard navigation, copy, manual refresh, error recovery and workspace isolation against a sample generated with npm 1.0.0. After maintainer approval, upload that same VSIX through the [Marketplace publisher portal](https://marketplace.visualstudio.com/manage). Verify the pre-release listing before publishing the GitHub prerelease. Keep it out of the Latest slot. No Marketplace token is needed in GitHub for manual upload.
+
+### Rehearse the preview locally
+
+From the repository root with Node 24 and both sets of dependencies installed, run the following command. This builds a local VSIX without creating a tag or uploading anything.
+
+```sh
+npm run package:vscode
+```
+
+Use an isolated user data directory and extensions directory for installation. For example, in PowerShell from the repository root:
+
+```powershell
+$testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+$profileArgs = @('--user-data-dir', "$testRoot/user", '--extensions-dir', "$testRoot/extensions")
+code @profileArgs --install-extension ./extensions/vscode/dist/re-svg-preview.vsix
+code @profileArgs --list-extensions --show-versions
+code @profileArgs --new-window ./playground/sample
+```
+
+Use a prepared sample with generated assets. Confirm the only installed extension is `garikharutyunyan.re-svg` at the expected version. Run **Re Svg: Open Icon Gallery** and follow the checks above.
