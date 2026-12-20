@@ -24,3 +24,5 @@ export interface IGalleryHost {
     loadGallery: (signal?: AbortSignal) => Promise<IGalleryData>;
     copyText: (text: string) => Promise<void>;
 }
+
+export type IReadOnlyGalleryHost = Pick<IGalleryHost, 'loadGallery' | 'copyText'>;

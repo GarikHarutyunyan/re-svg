@@ -1,0 +1,37 @@
+{
+  "name": "re-svg",
+  "displayName": "Re Svg Preview",
+  "description": "Read-only gallery for generated Re Svg icon fonts.",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.cjs",
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "reSvg.openGallery",
+        "title": "Re Svg: Open Icon Gallery"
+      }
+    ]
+  },
+  "devDependencies": {
+    "@types/vscode": "1.95.0"
+  }
+}

@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 
-import type { IGalleryHost } from '../gallery-host';
+import type { IReadOnlyGalleryHost } from '../gallery-host';
 import type { IGalleryData } from './GalleryApp.types';
 
-export const loadPreview = async (host: IGalleryHost, signal: AbortSignal) => {
+export const loadPreview = async (host: IReadOnlyGalleryHost, signal: AbortSignal) => {
     const data = await host.loadGallery(signal);
     signal.throwIfAborted();
 
@@ -18,7 +18,7 @@ export const loadPreview = async (host: IGalleryHost, signal: AbortSignal) => {
     return { data, face };
 };
 
-export const useGallery = (host: IGalleryHost) => {
+export const useGallery = (host: IReadOnlyGalleryHost) => {
     const [preview, setPreview] = useState<{ data: IGalleryData; face?: FontFace }>();
     const [request, setRequest] = useState(0);
     const [error, setError] = useState('');

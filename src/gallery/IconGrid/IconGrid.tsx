@@ -5,7 +5,7 @@ import type { MouseEvent, ReactNode } from 'react';
 
 interface IIconGridProps {
     icons: readonly string[];
-    onAdd: () => void;
+    onAdd?: () => void;
     onCopy: (id: string) => void;
     renderIcon: (id: string) => ReactNode;
 }
@@ -20,6 +20,7 @@ export const IconGrid = ({ icons, onAdd, onCopy, renderIcon }: IIconGridProps) =
     };
 
     const addClassName = clsx(styles.IconTile, styles.AddTile);
+    const canAdd = Boolean(onAdd);
     const tiles = icons.map(id => {
         const title = `Copy ${id}`;
         const glyph = renderIcon(id);
@@ -31,10 +32,10 @@ export const IconGrid = ({ icons, onAdd, onCopy, renderIcon }: IIconGridProps) =
     });
 
     return (<div className={styles.IconGrid}>
-      <button className={addClassName} type="button" aria-label="Add SVG icons" onClick={onAdd}>
+      {canAdd && <button className={addClassName} type="button" aria-label="Add SVG icons" onClick={onAdd}>
         <span className={styles.Glyph} aria-hidden="true">+</span>
         <span>Add SVGs</span>
-      </button>
+      </button>}
       {tiles}
     </div>);
 };
