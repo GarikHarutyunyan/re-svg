@@ -67,6 +67,8 @@ The generated component imports the CSS and icon data using paths relative to th
 
 The scaffold delegates rendering to `re-svg-pack/react` and supplies the generated font family and codepoint map. The wrapper forwards standard span props such as `className` and `style`. Icons are decorative by default. Give a standalone icon an `aria-label` or `aria-labelledby` when it conveys meaning.
 
+For a custom wrapper, import `Icon` and the type `IIconProps` from `re-svg-pack/react`. The renderer requires `iconName`, `codepoints` and `fontFamily`. It accepts span props except `ref`, `children` and `dangerouslySetInnerHTML`. Import `IconName` from your generated wrapper for your project's names.
+
 You can rename the component or its export. Update the app's imports to match. Keep the font data and stylesheet imports in your component, or update them if you move the component or the generated files.
 
 ### Regenerate after changing SVGs
@@ -118,15 +120,22 @@ For example, change `<svg><g></svg>` in `arrow.svg` to `<svg><g></g></svg>` with
 
 **Import SVGs** stays disabled while any row has an error. You can also remove a problem file to import the rest. The server checks the submitted files again before writing anything. If validation fails, no file in that batch is imported.
 
+## Upgrading from v0.8.0 to v1.0.0
+
+Version 1.0.0 keeps the v0.8.0 CLI flags, JSON settings, Node exports and React imports. No config rewrite or wrapper replacement is required. Use Node.js 22 or newer. React projects need React 18 or 19.
+
+1. Stop any running gallery. Keep your SVGs, config, edited component and the output folder's `.re-svg` directory together. If you set `codepointsFile`, keep that file too. See [Stable glyph mappings](#stable-glyph-mappings) before changing output paths.
+2. Run `npm install --save-exact re-svg-pack@1.0.0` in a React app. For a build-only installation, use `npm install -D --save-exact re-svg-pack@1.0.0`. Check that `npx icon-gen --version` prints `1.0.0`.
+3. Rerun your existing generation command or Node script. With the default config file, run `npx icon-gen`. Keep any existing `--config` argument. If you see a missing mapping warning, restore the original mapping and regenerate before shipping the new assets.
+4. Check that existing icons still render and your component edits are intact. For a React project, run your usual build and type checks. Restart the gallery with `npx icon-gen dev` and the same config.
+
+**Font-only projects** can keep `"assetTypes": []` to skip CSS. Omitting the option generates CSS by default. Configuring a React component always adds CSS, even with an empty list. Use `fontTypes` to choose the font files independently.
+
 ## Project configuration
 
-### Changes in v0.6.0
+For projects created before v0.6.0, follow the [migration notes](https://github.com/GarikHarutyunyan/re-svg/blob/master/RELEASE_NOTES.md#v060) before regenerating. Keep your [saved codepoints](#stable-glyph-mappings). If an old public JSON file is your only mapping, back it up and set `codepointsFile` to a writable copy.
 
-- Move flat JSON keys `reactComponent` and `reactComponentName` into `react.componentPath` and `react.componentName`.
-- Before starting the gallery, remove `eot` and `svg` from `fontTypes`, and remove `html`, `json`, `ts`, `scss` and `sass` from `assetTypes`. Delete both settings for the defaults. SVG remains the input format. Use `icon-gen dev` for previews and the wrapper’s `IconName` export for typed names.
-- Earlier EOT files could contain bytes outside the font. Stop distributing them. Generation leaves old outputs on disk, so check your static asset folder and update imports before removing unused files.
-- Import `IIconProps` from `re-svg-pack/react` and `IIconFontConfig` from `re-svg-pack`. Update older editable wrappers that still import `IconProps`. Regeneration preserves those files.
-- Keep the saved codepoint mapping. If the only copy of your assignments is the public font JSON, set `codepointsFile` to that JSON path before regenerating, or copy it outside the output directory and point `codepointsFile` to the copy. The selected file becomes the writable mapping. The generator no longer imports public JSON automatically.
+**Stop distributing old EOT files.** They may contain bytes outside the font. Generation leaves these files on disk, so check your public assets before deploying.
 
 ### Config file
 
@@ -180,6 +189,9 @@ Pass these flags for a one-off run. For repeat runs, you can set the directories
 - `-f, --formats <formats>` accepts `woff2`, `woff` and `ttf` separated by commas. The default is `woff2`.
 - `--fonts-url <url>` sets the font URL prefix in CSS. It defaults to `.`.
 - `--react-component <path>`: Create a React Icon component at a .tsx or .jsx path if that file is missing.
+- `--react-component-name <name>` sets the named component export for a new wrapper. The default is `Icon`.
+- `--codepoints-file <path>` selects the saved glyph mapping.
+- `--config <path>` selects a project config for generation or `icon-gen dev`.
 
 #### Examples
 
@@ -201,6 +213,8 @@ npx icon-gen --help
 ```
 
 ### Node API
+
+The package root exports `generateIconFont` as both a named and default export, plus the TypeScript type `IIconFontConfig`. Pass the settings directly. The function returns `Promise<void>` and rejects on failure. It does not read the CLI config automatically.
 
 ```ts
 import { generateIconFont } from 're-svg-pack';

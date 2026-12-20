@@ -18,3 +18,5 @@ yarn.lock
 
 /ROADMAP.md
 !/src/css-modules.d.ts
+
+/playground/sample/

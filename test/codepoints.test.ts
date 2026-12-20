@@ -4,11 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
-import { assignCodepoints, readCodepoints, withCodepointLock } from '../src/generator/codepoints.js';
+import { assignCodepoints, parseCodepoints, withCodepointLock } from '../src/generator/codepoints.js';
+import { readFileIfPresent } from '../src/generator/generated-assets.js';
 import { warningForMissingMapping } from '../src/generator/font-state.js';
 import { generateIconFont } from '../src/index.js';
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
+
+async function readCodepoints(path: string) {
+  return parseCodepoints(path, await readFileIfPresent(path));
+}
 
 async function temporaryDirectory(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 're-svg-codepoints-'));
@@ -133,7 +138,7 @@ test('clears active assets when the last SVG is removed and restores its reserve
   assert.equal((await readFile(output('woff2'))).toString('ascii', 0, 4), 'wOF2');
 });
 
-test('retired outputs stay untouched during generation and empty cleanup', async t => {
+test('generation and empty cleanup preserve user files with the same basename', async t => {
   const directory = await temporaryDirectory(t);
   const inputDir = join(directory, 'icons');
   const outputDir = join(directory, 'out');
@@ -142,9 +147,9 @@ test('retired outputs stay untouched during generation and empty cleanup', async
   await mkdir(outputDir);
   const path = join(inputDir, 'check.svg');
   await writeFile(path, svg);
-  const retired = ['eot', 'svg', 'html', 'ts', 'scss', 'sass', 'json'];
+  const userExtensions = ['eot', 'svg', 'html', 'ts', 'scss', 'sass', 'json'];
 
-  for (const ext of retired) {
+  for (const ext of userExtensions) {
     await writeFile(join(outputDir, 'icons.' + ext), 'preserve');
   }
 
@@ -152,7 +157,7 @@ test('retired outputs stay untouched during generation and empty cleanup', async
   await unlink(path);
   await generateIconFont(config);
 
-  for (const ext of retired) {
+  for (const ext of userExtensions) {
     assert.equal(await readFile(join(outputDir, 'icons.' + ext), 'utf8'), 'preserve');
   }
 });
@@ -342,7 +347,7 @@ test('missing mapping warnings require evidence of prior generation', () => {
   assert.match(warningForMissingMapping(new Map(), { ...empty, fontHashes: {} }) ?? '', warning);
 });
 
-test('explicitly reuses the retired public JSON path and preserves assigned slots', async t => {
+test('a custom JSON mapping preserves existing and newly assigned codepoints across runs', async t => {
   const directory = await temporaryDirectory(t);
   const inputDir = join(directory, 'icons');
   const outputDir = join(directory, 'output');

@@ -105,7 +105,9 @@ test('loads a custom gallery config and resolves its paths relative to that file
   const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
   assert.equal(response.status, 200);
   const html = await response.text();
-  assert.match(html, /href="\/config"/);
+  const configPage = await fetch(new URL('/config', url));
+  assert.equal(configPage.status, 200);
+  assert.equal(await configPage.text(), html);
   const saved = await (await fetch(new URL('/api/config', url))).json();
   assert.equal(saved.path, join(directory, 'settings', 'custom.json'));
   const gallery = await (await fetch(new URL('/api/gallery', url))).json();
@@ -431,7 +433,7 @@ test('saves the selected config file and applies its settings to the running gal
   const url = await startDev(['dev', '--config', './settings/custom.json']);
   const configPage = await fetch(new URL('/config', url));
   assert.equal(configPage.status, 200);
-  assert.match(await configPage.text(), /href="\/config">Config/);
+  assert.match(await configPage.text(), /src="\/app\.js"/);
   const endpoint = new URL('/api/config', url);
   const original = await (await fetch(endpoint)).json() as { path: string; contents: string; version: string };
   assert.equal(original.path, filename);
@@ -513,16 +515,13 @@ test('saves the selected config file and applies its settings to the running gal
   assert.equal((await (await fetch(endpoint)).json()).contents, externallyEdited);
 });
 
-test('retired demo command is absent from help and fails without generating files', async t => {
+test('the CLI rejects unknown commands without generating files', async t => {
   const { directory } = await galleryFixture(t);
-  const run = (arg: string) => { return spawnSync(process.execPath, [cli, arg], { cwd: directory, encoding: 'utf8', timeout: 5000 }); };
-  assert.doesNotMatch(run('--help').stdout, /\bdemo\b/);
-  const result = run('demo');
+  const result = spawnSync(process.execPath, [cli, 'unknown-command'], { cwd: directory, encoding: 'utf8', timeout: 5000 });
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /unknown command|too many arguments/i);
+  assert.match(result.stderr, /Unknown command 'unknown-command'/);
   assert.deepEqual(await readdir(directory), []);
 });
-
 
 test('saves explicit empty companion assets and imports without restoring defaults', async t => {
   const { directory, startDev } = await galleryFixture(t);

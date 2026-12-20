@@ -1,10 +1,10 @@
-import { parser } from 'sax';
+import sax from 'sax';
 
 const malformed = 'Malformed XML. Check closing tags, attribute quotes and escaped characters.';
 const wrongRoot = 'Expected an <svg> root. Export the complete SVG document.';
 
 export function svgProblem(source: string, context: 'upload' | 'generation'): string | undefined {
-    const xml = parser(true, { xmlns: true });
+    const xml = sax.parser(true, { xmlns: true });
     let hasRoot = false;
     let depth = 0;
     let problem: string | undefined;

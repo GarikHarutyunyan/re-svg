@@ -1,0 +1,8 @@
+{
+  "inputDir": "./icons",
+  "outputDir": "./generated",
+  "name": "preview-icons",
+  "react": {
+    "componentPath": "./Icon.tsx"
+  }
+}

@@ -1,3 +1,8 @@
+# v1.0.0
+
+- Install the first stable release with `npm install re-svg-pack@1.0.0`. The CLI, Node API and React imports remain compatible with v0.8.0. Existing projects can keep their configuration, React wrappers and saved glyph mappings.
+- In `npx icon-gen dev`, switching between Gallery and Config keeps unsaved settings in place. Saving settings refreshes the gallery without a full page reload.
+
 # v0.8.0
 
 - The CLI and Node API now report SVG validation failures together in path order. If a file contains only a `<path>`, export the complete `<svg>` document and rerun `npx icon-gen` or retry the API call. Validation failures leave generated assets and glyph mappings unchanged.
