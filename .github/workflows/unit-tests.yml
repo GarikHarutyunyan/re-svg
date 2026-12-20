@@ -31,6 +31,12 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm test
+      - name: Load the gallery from the npm tarball
+        if: runner.os == 'Linux' && matrix.node == 22
+        run: |
+          npm pack --ignore-scripts --pack-destination dist
+          tar -xzf dist/re-svg-pack-*.tgz -C dist
+          node -e "require('./dist/package/lib/gallery/server/gallery-server.js')"
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: extensions/vscode
       - run: npm run build:vscode

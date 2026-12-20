@@ -51,7 +51,7 @@ for (const extension of ['jsx', 'tsx']) {
         assert.match(fontUrl!, /^data:font\/woff2;base64,/);
         const encoded = fontUrl!.split(';base64,')[1].split('#')[0];
         assert.deepEqual(Buffer.from(encoded, 'base64'), browser.font!.bytes);
-        assert.equal(galleryCopyText('arrow-left', data.copyMode, data.iconNames, data.componentName), '<AppIcon iconName={IconName.ArrowLeft} />');
+        assert.equal(galleryCopyText('arrow-left', data.copyMode, data.iconNamesById, data.componentName), '<AppIcon iconName={IconName.ArrowLeft} />');
         assert.deepEqual(await readFile(wrapperPath), wrapper);
         assert.deepEqual(await readFile(statePath), originalState);
 
@@ -62,7 +62,9 @@ for (const extension of ['jsx', 'tsx']) {
         await assert.rejects(readLocalGallery(root, configPath), /No verified current font/);
 
         for (const state of [null, [], { codepoints: [], batches: {} }, { codepoints: { a: -1 }, batches: {} },
-            { codepoints: { a: 0xd800 }, batches: {} }, { codepoints: { a: 1 }, batches: { a: 'x' } }]) {
+            { codepoints: { a: 0xd800 }, batches: {} }, { codepoints: { a: 0x110000 }, batches: {} },
+            { codepoints: { a: 1.5 }, batches: {} }, { codepoints: {}, batches: { a: -1 } },
+            { codepoints: {}, batches: { a: Number.MAX_SAFE_INTEGER + 1 } }, { codepoints: { a: 1 }, batches: { a: 'x' } }]) {
             await writeFile(statePath, JSON.stringify(state));
             await assert.rejects(readLocalGallery(root, configPath), /Malformed gallery/);
         }

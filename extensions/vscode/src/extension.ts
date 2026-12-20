@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
 
 import { readLocalGallery } from './read-gallery';
-import { galleryCopyText } from '../../../src/gallery/gallery-copy';
+import { iconClipboardText } from '../../../src/gallery/gallery-copy';
 
 import type { IGalleryData } from '../../../src/gallery/GalleryApp/GalleryApp.types';
 
@@ -11,14 +11,17 @@ export const activate = (context: vscode.ExtensionContext) => {
     const panels = new Map<string, vscode.WebviewPanel>();
     const command = vscode.commands.registerCommand('reSvg.openGallery', async () => {
         const configs = await vscode.workspace.findFiles('**/re-svg.config.json', '**/{node_modules,.git}/**', 100);
+
+        if (!configs.length) {
+            void vscode.window.showInformationMessage('No re-svg.config.json found. Configure and generate icons with re-svg-pack@1.0.0 first.');
+
+            return;
+        }
+
         const choices = configs.map(uri => { return { label: vscode.workspace.asRelativePath(uri), uri }; });
         const choice = choices.length === 1 ? choices[0] : await vscode.window.showQuickPick(choices, { placeHolder: 'Choose the app to browse' });
 
         if (!choice) {
-            if (!choices.length) {
-                void vscode.window.showInformationMessage('No re-svg.config.json found. Configure and generate icons with re-svg-pack@1.0.0 first.');
-            }
-
             return;
         }
 
@@ -43,20 +46,22 @@ export const activate = (context: vscode.ExtensionContext) => {
         const panel = vscode.window.createWebviewPanel('reSvg.gallery', 'Re Svg: ' + choice.label, vscode.window.activeTextEditor?.viewColumn ?? vscode.ViewColumn.One,
             { enableScripts: true, localResourceRoots: [media] });
         panels.set(key, panel);
-        let snapshot: IGalleryData | undefined;
+        let snapshot: (IGalleryData & { revision: number }) | undefined;
         let revision = 0;
         let isDisposed = false;
 
         const listener = panel.webview.onDidReceiveMessage(async (message: unknown) => {
-            if (!message || typeof message !== 'object') {
+            if (isDisposed || !message || typeof message !== 'object') {
                 return;
             }
 
             const request = message as Record<string, unknown>;
 
-            if (!Number.isSafeInteger(request.id) || (request.id as number) < 0) {
+            if (typeof request.id !== 'string' || !request.id) {
                 return;
             }
+
+            let response: { result?: unknown; error?: string };
 
             try {
                 let result: unknown;
@@ -65,35 +70,39 @@ export const activate = (context: vscode.ExtensionContext) => {
                     const current = ++revision;
                     const next = await readLocalGallery(folder.uri.fsPath, choice.uri.fsPath);
 
-                    if (isDisposed || current !== revision) {
+                    if (isDisposed) {
+                        return;
+                    }
+
+                    if (current !== revision) {
                         throw new Error('Gallery refresh superseded. Retry.');
                     }
 
-                    snapshot = next;
-                    result = next;
-                } else if (request.type === 'copy' && typeof request.text === 'string' && snapshot) {
-                    const data = snapshot;
-                    const isKnown = Object.keys(data.state.codepoints).some(id => {
-                        return galleryCopyText(id, data.copyMode, data.iconNames, data.componentName) === request.text;
-                    });
-
-                    if (!isKnown) {
-                        throw new Error('Unknown icon copy request. Refresh the gallery.');
+                    snapshot = { ...next, revision: current };
+                    result = snapshot;
+                } else if (request.type === 'copy' && snapshot) {
+                    if (request.revision !== snapshot.revision) {
+                        throw new Error('The gallery changed. Refresh before copying.');
                     }
 
-                    await vscode.env.clipboard.writeText(request.text);
+                    const text = iconClipboardText(snapshot, request.iconId);
+                    await vscode.env.clipboard.writeText(text);
+                    result = text;
                 } else {
                     throw new Error('Unsupported gallery request.');
                 }
 
-                await panel.webview.postMessage({ id: request.id, result });
+                response = { result };
             } catch (error) {
-                await panel.webview.postMessage({ id: request.id, error: error instanceof Error ? error.message : String(error) });
+                response = { error: error instanceof Error ? error.message : String(error) };
+            }
+
+            if (!isDisposed) {
+                await panel.webview.postMessage({ id: request.id, ...response });
             }
         });
         panel.onDidDispose(() => {
             isDisposed = true;
-            revision++;
             panels.delete(key);
             listener.dispose();
         });

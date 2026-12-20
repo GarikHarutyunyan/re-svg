@@ -1,3 +1,5 @@
+import { iconClipboardText } from './gallery-copy';
+
 import type { IGalleryHost, IConfigFile, IImportResponse } from './gallery-host';
 
 const request = async <T,>(path: string, options?: RequestInit): Promise<T> => {
@@ -32,5 +34,10 @@ export const browserGalleryHost: IGalleryHost = {
         });
     },
     loadGallery: signal => { return request('/api/gallery', { signal }); },
-    copyText: text => { return navigator.clipboard.writeText(text); }
+    copyIcon: async (id, data) => {
+        const text = iconClipboardText(data, id);
+        await navigator.clipboard.writeText(text);
+
+        return text;
+    }
 };

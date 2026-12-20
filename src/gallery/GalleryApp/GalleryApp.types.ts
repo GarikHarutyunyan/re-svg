@@ -8,5 +8,5 @@ export interface IGalleryData {
     state: Pick<IGalleryState, 'codepoints' | 'batches'>;
     componentName?: string;
     copyMode: GalleryCopyMode;
-    iconNames?: Readonly<Record<string, string>>;
+    iconNamesById?: Readonly<Record<string, string>>;
 }

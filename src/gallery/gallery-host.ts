@@ -22,7 +22,7 @@ export interface IGalleryHost {
     reviewUploads: (uploads: IUpload[], signal?: AbortSignal) => Promise<IImportResponse>;
     importIcons: (uploads: IUpload[], version: string) => Promise<IImportResponse>;
     loadGallery: (signal?: AbortSignal) => Promise<IGalleryData>;
-    copyText: (text: string) => Promise<void>;
+    copyIcon: (id: string, data: IGalleryData) => Promise<string>;
 }
 
-export type IReadOnlyGalleryHost = Pick<IGalleryHost, 'loadGallery' | 'copyText'>;
+export type IReadOnlyGalleryHost = Pick<IGalleryHost, 'loadGallery' | 'copyIcon'>;

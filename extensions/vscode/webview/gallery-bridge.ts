@@ -1,9 +1,10 @@
 import type { IReadOnlyGalleryHost } from '../../../src/gallery/gallery-host';
 import type { IGalleryData } from '../../../src/gallery/GalleryApp/GalleryApp.types';
 
+type Finish = (error?: Error, value?: unknown) => void;
+
 export const createGalleryBridge = (postMessage: (message: unknown) => void) => {
-    let sequence = 0;
-    const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+    const pending = new Map<string, Finish>();
     const receive = (response: unknown) => {
         if (!response || typeof response !== 'object') {
             return;
@@ -11,24 +12,19 @@ export const createGalleryBridge = (postMessage: (message: unknown) => void) => 
 
         const message = response as Record<string, unknown>;
 
-        if (!Number.isSafeInteger(message.id)) {
+        if (typeof message.id !== 'string') {
             return;
         }
 
-        const request = pending.get(message.id as number);
-
-        if (message.error) {
-            request?.reject(new Error(String(message.error)));
-        } else {
-            request?.resolve(message.result);
-        }
+        const finish = pending.get(message.id);
+        finish?.(message.error ? new Error(String(message.error)) : undefined, message.result);
     };
-    const send = (type: string, text?: string, signal?: AbortSignal): Promise<unknown> => {
+    const send = (request: { type: 'load' } | { type: 'copy'; iconId: string; revision: number }, signal?: AbortSignal): Promise<unknown> => {
         return new Promise((resolve, reject) => {
-            const id = sequence++;
+            const id = crypto.randomUUID();
             const timer = setTimeout(() => { finish(new Error('Gallery request timed out. Retry.')); }, 15000);
             const cancel = () => { finish(new DOMException('Aborted', 'AbortError')); };
-            const finish = (error?: Error, value?: unknown) => {
+            const finish: Finish = (error, value) => {
                 clearTimeout(timer);
                 signal?.removeEventListener('abort', cancel);
                 pending.delete(id);
@@ -47,18 +43,31 @@ export const createGalleryBridge = (postMessage: (message: unknown) => void) => 
             }
 
             signal?.addEventListener('abort', cancel, { once: true });
-            pending.set(id, { resolve: value => { finish(undefined, value); }, reject: error => { finish(error); } });
+            pending.set(id, finish);
 
             try {
-                postMessage({ type, text, id });
+                postMessage({ ...request, id });
             } catch (error) {
                 finish(error instanceof Error ? error : new Error(String(error)));
             }
         });
     };
     const host: IReadOnlyGalleryHost = {
-        loadGallery: async signal => { return await send('load', undefined, signal) as IGalleryData; },
-        copyText: async text => { await send('copy', text); }
+        loadGallery: async signal => { return await send({ type: 'load' }, signal) as IGalleryData; },
+        copyIcon: async (iconId, data) => {
+            // The currently rendered preview can lag behind the latest load while its font decodes.
+            if (!('revision' in data) || typeof data.revision !== 'number') {
+                throw new Error('Missing gallery revision.');
+            }
+
+            const text = await send({ type: 'copy', iconId, revision: data.revision });
+
+            if (typeof text !== 'string') {
+                throw new Error('Missing clipboard confirmation.');
+            }
+
+            return text;
+        }
     };
 
     return { host, receive };

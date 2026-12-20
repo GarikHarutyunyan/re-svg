@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 
 import type { IReadOnlyGalleryHost } from '../gallery-host';
 import type { IGalleryData } from './GalleryApp.types';
@@ -18,10 +18,19 @@ export const loadPreview = async (host: IReadOnlyGalleryHost, signal: AbortSigna
     return { data, face };
 };
 
+export const orderedIconIds = ({ codepoints, batches }: IGalleryData['state']) => {
+    return Object.keys(codepoints).sort((a, b) => {
+        return (batches[b] ?? 0) - (batches[a] ?? 0) || a.localeCompare(b);
+    });
+};
+
 export const useGallery = (host: IReadOnlyGalleryHost) => {
     const [preview, setPreview] = useState<{ data: IGalleryData; face?: FontFace }>();
     const [request, setRequest] = useState(0);
     const [error, setError] = useState('');
+    const [feedback, setFeedback] = useState('');
+    const data = preview?.data;
+    const icons = useMemo(() => { return data ? orderedIconIds(data.state) : []; }, [data]);
 
     useEffect(() => {
         const abort = new AbortController();
@@ -48,7 +57,20 @@ export const useGallery = (host: IReadOnlyGalleryHost) => {
         }
     }, [preview]);
 
+    const copy = async (id: string) => {
+        if (!data) {
+            return;
+        }
+
+        try {
+            const text = await host.copyIcon(id, data);
+            setFeedback(`Copied ${text}`);
+        } catch {
+            setFeedback(`Could not copy ${id}`);
+        }
+    };
+
     const refresh = () => { setRequest(value => { return value + 1; }); };
 
-    return { data: preview?.data, family: preview?.face?.family, error, refresh };
+    return { data, icons, copy, feedback, setFeedback, family: preview?.face?.family, error, refresh };
 };

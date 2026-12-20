@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { loadPreview } from '../src/gallery/GalleryApp/useGallery';
+import { loadPreview, orderedIconIds } from '../src/gallery/GalleryApp/useGallery';
 import { browserGalleryHost } from '../src/gallery/browser-host';
 
 test('gallery loading skips absent fonts and discards superseded responses', async () => {
@@ -82,4 +82,38 @@ test('browser host reports server conflicts while retaining row validation respo
   await assert.rejects(browserGalleryHost.saveConfig('{}', 'stale'), /Config changed on disk/);
   t.mock.method(globalThis, 'fetch', async () => { return new Response(JSON.stringify({ rows: [{ error: 'Duplicate name' }] }), { status: 409 }); });
   assert.deepEqual(await browserGalleryHost.importIcons([], 'stale'), { rows: [{ error: 'Duplicate name' }] });
+});
+
+test('gallery orders active IDs by newest batch then name and ignores removed icons', () => {
+  const state = {
+    codepoints: { star: 4, check: 3, bolt: 2, arrow: 1 },
+    batches: { removed: 3, check: 2, bolt: 2, star: 1 }
+  };
+  assert.deepEqual(orderedIconIds(state), ['bolt', 'check', 'star', 'arrow']);
+  assert.deepEqual(orderedIconIds({ codepoints: {}, batches: {} }), []);
+});
+
+test('browser copies configured JSX and reports the value only after a successful write', async t => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  t.after(() => {
+    if (original) {
+      Object.defineProperty(globalThis, 'navigator', original);
+    } else {
+      Reflect.deleteProperty(globalThis, 'navigator');
+    }
+  });
+
+  const written: string[] = [];
+  const clipboard = { writeText: async (text: string) => { written.push(text); } };
+  Object.defineProperty(globalThis, 'navigator', { value: { clipboard }, configurable: true });
+  const data = {
+    font: 'test', state: { codepoints: { check: 1 }, batches: {} },
+    copyMode: 'component' as const, componentName: 'AppIcon', iconNamesById: { check: 'Check' }
+  };
+  const expected = '<AppIcon iconName={IconName.Check} />';
+  assert.equal(await browserGalleryHost.copyIcon('check', data), expected);
+  await assert.rejects(browserGalleryHost.copyIcon('removed', data), /Unknown icon/);
+  assert.deepEqual(written, [expected]);
+  clipboard.writeText = async () => { throw new Error('denied'); };
+  await assert.rejects(browserGalleryHost.copyIcon('check', data), /denied/);
 });

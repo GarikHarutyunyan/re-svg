@@ -35,8 +35,11 @@ Use the shared copy formatter for names, constants and JSX.
 Pass verified font bytes as a data URL with a hash fragment for font identity.
 This avoids serving bytes changed after validation. CSP permits only bundled
 scripts/styles and data fonts, with no network connections or workspace resources.
-The message bridge accepts gallery loads and clipboard copies derived from the
-current snapshot; it exposes no arbitrary filesystem or execution commands.
+Each copy request includes the icon ID and the displayed snapshot's revision.
+If the host has loaded a newer snapshot while the Webview is decoding its font,
+the host rejects the stale request without writing to the clipboard. This also
+applies if decoding fails. For matching revisions the host checks the icon ID,
+formats the value using project settings and returns it after a successful write.
 
 ## Verification and limits
 
@@ -54,6 +57,6 @@ remains part of the preview release. V2a compatibility is limited to 1.0.0;
 future metadata changes require fixtures and an explicit compatibility decision.
 
 The browser CLI gallery smoke check also rendered the same seven glyphs with
-Gallery, Config and Add SVGs still available. The npm dry run contained 30 files
-and no extension resources. The extension host bundle imports only VS Code and
+Gallery, Config and Add SVGs still available. The gallery server loaded from the extracted npm tarball, including the
+shared snapshot builder. The extension host bundle imports only VS Code and
 Node built-ins, with no generator runtime dependency.
