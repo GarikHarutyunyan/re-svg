@@ -1,0 +1,5 @@
+.Navigation { display: flex; gap: .4rem; margin: 1.25rem 0; border-bottom: 1px solid #cbd5df; }
+.Navigation a { color: #475569; text-decoration: none; padding: .5rem .85rem; border-bottom: 2px solid transparent; }
+.Navigation a:hover { color: #125951; }
+.Navigation a[aria-current="page"] { color: #125951; border-bottom-color: #197269; font-weight: 600; }
+.Navigation a:focus-visible { outline: 2px solid #197269; outline-offset: 2px; }

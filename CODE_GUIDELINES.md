@@ -172,16 +172,31 @@ Run `npm test` for type checking, the package build and unit tests. Review the s
 
 ## Unit tests
 
-- Every utility function added or changed must have unit tests in the same PR. Cover its normal behavior, relevant edge cases, and any error paths it handles.
+- Playground-only code under `playground/` is verified manually. Run `npm run playground:prepare`, exercise startup, gallery imports, font rendering, persistence, reset and shutdown, and verify package contents. Record the results in the PR. Keep the detailed checklist in the local `ROADMAP.md`.
+- Every other utility function added or changed, including shared code used by the playground, must have unit tests in the same PR. Cover its normal behavior, relevant edge cases, and any error paths it handles.
 - Test internal helpers through their observable behavior when they are part of a larger utility. Keep implementation details private where possible.
 - Use Node's built-in test runner and assertions. Place tests under test/ and keep fixtures isolated from the source checkout.
-- Run `npm test` before opening or updating a PR. Add a regression test when fixing a utility bug.
+- Run `npm test` before opening or updating a PR. For playground-only fixes, repeat the relevant manual check. For other utility fixes, add a regression test.
 - The **Unit tests** GitHub Actions workflow runs on PRs into release branches and master, and on pushes to master. The release workflow also runs `npm test` before packing and staging the npm release.
 
 ## Developing the gallery
 
 Use Node.js 22.12+ or 24+ for the Vite development tools. Run `npm ci --ignore-scripts` and `npm run build`, then start `node lib/cli.js dev --config <path>` with a project config. In another terminal, set `RE_SVG_GALLERY_BACKEND` to the printed loopback URL and run `npm run dev:gallery`. Open the Vite URL for React Fast Refresh and proxied API requests.
 
-The existing `react-preview` workspace app shows how the generated icons render inside a React project. From that app, run `npm run link:local -- "<path to this checkout>"` to install a fresh local package, then run `npm run icons` and `npm run dev`.
-
 Hosts can optionally implement `IGalleryHost.pickDirectory(initialPath)` to offer a native folder picker. Return a config-relative or absolute path on selection and `undefined` on cancellation. ConfigEditor shows Browse only when that method exists. The browser host uses editable paths.
+
+### Local playground
+
+From the repository root with Node 24, run `npm ci --ignore-scripts` once, then `npm start`. Vite loads the gallery backend from source, prepares the sample when needed, and opens the printed loopback URL once the gallery responds. For a terminal-only start, run `npm start -- --headless`. No separate package install, link or backend URL is needed.
+
+The browser shows the same Gallery and Config tabs as `npx icon-gen dev`. Press Ctrl+C to stop both servers. If port 5173 is busy, stop the other development server before retrying.
+
+Use `npm run playground:prepare` to force sample generation without starting servers. Both commands copy `playground/template/` into ignored `playground/sample/` on first use and use the source generator directly. Neither command builds the npm package. The sample includes a generated wrapper for the gallery's React copy options.
+
+Edit SVGs in `playground/sample/icons/`. Keep the template paths, font name, component export and default mapping location. Rerun preparation after manual changes with both servers stopped. The working copy preserves edits and deletions. To reset, move only `playground/sample/` to a backup outside the checkout, then rerun preparation. Leave the tracked template and other projects untouched.
+
+### React release rehearsals
+
+Use isolated copies of the standalone `react-preview` workspace project for JSX and TSX checks. The local gallery works independently of that project. Install the exact candidate tarball in each copy without checkout links or aliases. Verify the installed version and package path, then generate using the installed CLI. Check the rendered icons, CSS and font loading before and after a gallery import. Build both apps and check that TypeScript rejects an unknown icon name.
+
+For upgrade checks, start with the published baseline in separate copies. Keep the edited wrapper, settings and mapping when installing the same candidate archive. Regenerate twice and check that edits and glyph assignments survive. Record the archive checksum and results.
