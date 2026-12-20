@@ -60,3 +60,16 @@ The browser CLI gallery smoke check also rendered the same seven glyphs with
 Gallery, Config and Add SVGs still available. The gallery server loaded from the extracted npm tarball, including the
 shared snapshot builder. The extension host bundle imports only VS Code and
 Node built-ins, with no generator runtime dependency.
+
+## Development host
+
+From the repository root, run:
+
+```sh
+npm ci --ignore-scripts
+npm ci --prefix extensions/vscode --ignore-scripts
+npm run build:vscode
+code --extensionDevelopmentPath="$PWD/extensions/vscode" /path/to/consumer
+```
+
+Open **Re Svg: Open Icon Gallery** in the development window.

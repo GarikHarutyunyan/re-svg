@@ -1,0 +1,74 @@
+name: Stage VS Code preview
+
+on:
+  push:
+    tags:
+      - 'vscode-v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vscode-preview-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify annotated tag, release merge and extension identity
+        run: |
+          test "$(git cat-file -t "refs/tags/$TAG")" = tag
+          test "$(git rev-parse "$TAG^{commit}")" = "$(git rev-parse HEAD)"
+          git rev-parse --verify HEAD^2
+          git rev-list --first-parent origin/master | grep -Fx "$(git rev-parse HEAD)"
+          cd extensions/vscode
+          node <<'NODE'
+          const manifest = require('./package.json')
+          const lock = require('./package-lock.json')
+          if (manifest.publisher !== 'garikharutyunyan' || manifest.name !== 're-svg') {
+            throw new Error('Expected Marketplace extension garikharutyunyan.re-svg.')
+          }
+          if (!manifest.preview || process.env.TAG !== 'vscode-v' + manifest.version ||
+              lock.version !== manifest.version || lock.packages[''].version !== manifest.version) {
+            throw new Error('Expected a preview tag matching the extension manifest and lockfile.')
+          }
+          NODE
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix extensions/vscode --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: npm run package:vscode
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-vsix
+          path: extensions/vscode/dist/re-svg-preview.vsix
+          if-no-files-found: error
+
+  draft:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: preview-vsix
+      - name: Attach the tested build for manual review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mv re-svg-preview.vsix "re-svg-$TAG.vsix"
+          gh release create "$TAG" "re-svg-$TAG.vsix" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --prerelease --latest=false --title "Re Svg for VS Code ${TAG#vscode-v}" \
+            --notes "Read-only icon gallery for local projects generated with re-svg-pack 1.0.0."
