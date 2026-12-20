@@ -1,6 +1,6 @@
-# v1.0.0-rc.1
+# v1.0.0
 
-- Try the first release candidate with `npm install re-svg-pack@1.0.0-rc.1`. Projects upgrading from v0.8.0 can keep their configuration, React wrappers and saved glyph mappings.
+- Install the first stable release with `npm install re-svg-pack@1.0.0`. The CLI, Node API and React imports remain compatible with v0.8.0. Existing projects can keep their configuration, React wrappers and saved glyph mappings.
 - In `npx icon-gen dev`, switching between Gallery and Config keeps unsaved settings in place. Saving settings refreshes the gallery without a full page reload.
 
 # v0.8.0

@@ -120,12 +120,12 @@ For example, change `<svg><g></svg>` in `arrow.svg` to `<svg><g></g></svg>` with
 
 **Import SVGs** stays disabled while any row has an error. You can also remove a problem file to import the rest. The server checks the submitted files again before writing anything. If validation fails, no file in that batch is imported.
 
-## Upgrading from v0.8.0 to the v1.0 release candidate
+## Upgrading from v0.8.0 to v1.0.0
 
-The candidate keeps the v0.8.0 CLI flags, JSON settings, Node exports and React imports. No config rewrite or wrapper replacement is required. Use Node.js 22 or newer. React projects need React 18 or 19.
+Version 1.0.0 keeps the v0.8.0 CLI flags, JSON settings, Node exports and React imports. No config rewrite or wrapper replacement is required. Use Node.js 22 or newer. React projects need React 18 or 19.
 
 1. Stop any running gallery. Keep your SVGs, config, edited component and the output folder's `.re-svg` directory together. If you set `codepointsFile`, keep that file too. See [Stable glyph mappings](#stable-glyph-mappings) before changing output paths.
-2. Once the candidate is published, run `npm install --save-exact re-svg-pack@1.0.0-rc.1` in a React app. For a build-only installation, use `npm install -D --save-exact re-svg-pack@1.0.0-rc.1`. Check that `npx icon-gen --version` prints `1.0.0-rc.1`.
+2. Run `npm install --save-exact re-svg-pack@1.0.0` in a React app. For a build-only installation, use `npm install -D --save-exact re-svg-pack@1.0.0`. Check that `npx icon-gen --version` prints `1.0.0`.
 3. Rerun your existing generation command or Node script. With the default config file, run `npx icon-gen`. Keep any existing `--config` argument. If you see a missing mapping warning, restore the original mapping and regenerate before shipping the new assets.
 4. Check that existing icons still render and your component edits are intact. For a React project, run your usual build and type checks. Restart the gallery with `npx icon-gen dev` and the same config.
 
