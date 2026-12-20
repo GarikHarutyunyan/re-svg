@@ -10,7 +10,10 @@ dist/
 .env.local
 npm-debug.log
 yarn.lock
-.vscode/
+.vscode/*
+!.vscode/launch.json
+/extensions/vscode/media/
+/extensions/vscode/dist/
 .idea/
 *.swp
 *.swo

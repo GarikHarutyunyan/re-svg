@@ -1,8 +1,6 @@
 import clsx from 'clsx';
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 
-import { galleryCopyText } from '../gallery-copy';
-import { Icon as FontIcon } from '../../react';
 import { IconGrid } from '../IconGrid/IconGrid';
 import { UploadDialog } from '../UploadDialog/UploadDialog';
 
@@ -18,7 +16,7 @@ interface IGalleryProps {
 }
 
 export const GalleryApp = ({ host }: IGalleryProps) => {
-    const { data, family, refresh, error: loadError } = useGallery(host);
+    const { data, family, icons, copy, feedback, setFeedback, refresh, error: loadError } = useGallery(host);
 
     const picker = useRef<HTMLInputElement>(null);
 
@@ -29,7 +27,6 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
     const [isDragging, setIsDragging] = useState(false);
     const [isBusy, setIsBusy] = useState(false);
     const [error, setError] = useState('');
-    const [feedback, setFeedback] = useState('');
 
     useEffect(() => {
         if (!uploads.length) {
@@ -141,20 +138,7 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
         </div>);
     }
 
-    const { state, fontWarning, componentName, copyMode, iconNames } = data;
-    const icons = Object.keys(state.codepoints)
-        .sort((a, b) => { return (state.batches[b] ?? 0) - (state.batches[a] ?? 0) || a.localeCompare(b); });
-
-    const copy = async (id: string) => {
-        try {
-            const text = galleryCopyText(id, copyMode, iconNames, componentName);
-            await host.copyText(text);
-            setFeedback(`Copied ${text}`);
-        }
-        catch {
-            setFeedback(`Could not copy ${id}`);
-        }
-    };
+    const { state, fontWarning } = data;
 
     const handleDragOver = (event: DragEvent<HTMLElement>) => {
         if (!uploads.length && event.dataTransfer.types.includes('Files')) {
@@ -187,8 +171,6 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
 
     const handleCancel = () => { return update([]); };
 
-    const renderIcon = (id: string) => { return family && <FontIcon iconName={id} codepoints={state.codepoints} fontFamily={family}/>; };
-
     const iconCount = icons.length + ' ' + (icons.length === 1 ? 'icon' : 'icons');
     const summary = feedback || iconCount;
     const galleryClassName = clsx(styles.Gallery, isDragging && styles.IsDragging);
@@ -201,7 +183,7 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
       {loadError && <p role="alert">SVGs saved. Gallery refresh failed. {loadError} <button type="button" onClick={refresh}>Retry refresh</button></p>}
       {fontWarning && <p role="alert" className={styles.FormError}>{fontWarning}</p>}
       <input ref={picker} type="file" accept=".svg,image/svg+xml" multiple hidden onChange={handleFileChange}/>
-      <IconGrid icons={icons} onAdd={handleAdd} onCopy={copy} renderIcon={renderIcon}/>
+      <IconGrid icons={icons} onAdd={handleAdd} onCopy={copy} codepoints={state.codepoints} family={family}/>
       <UploadDialog uploads={uploads} review={review} warning={warning} isBusy={isBusy} error={error} onRename={handleRename} onRemove={handleRemove} onCancel={handleCancel} onConfirm={confirm}/>
     </section>);
 };

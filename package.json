@@ -40,6 +40,7 @@
     "LICENSE"
   ],
   "scripts": {
+    "build:vscode": "tsc -p extensions/vscode/tsconfig.json && vite build --config extensions/vscode/vite.config.mts && vite build --config extensions/vscode/host.vite.config.mts",
     "build": "npm run clean && tsc && vite build",
     "test": "npm run build && tsc -p tsconfig.test.json && cd dist/test-runtime && node --test",
     "prepare": "npm run build",
