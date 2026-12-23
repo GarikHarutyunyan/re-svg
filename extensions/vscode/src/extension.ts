@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
 
 import { readLocalGallery } from './read-gallery';
-import { iconClipboardText } from '../../../src/gallery/gallery-copy';
+import { copyIcon } from './copy-icon';
 
 import type { IGalleryData } from '../../../src/gallery/GalleryApp/GalleryApp.types';
 
@@ -81,13 +81,7 @@ export const activate = (context: vscode.ExtensionContext) => {
                     snapshot = { ...next, revision: current };
                     result = snapshot;
                 } else if (request.type === 'copy' && snapshot) {
-                    if (request.revision !== snapshot.revision) {
-                        throw new Error('The gallery changed. Refresh before copying.');
-                    }
-
-                    const text = iconClipboardText(snapshot, request.iconId);
-                    await vscode.env.clipboard.writeText(text);
-                    result = text;
+                    result = await copyIcon(snapshot, request, vscode.env.clipboard);
                 } else {
                     throw new Error('Unsupported gallery request.');
                 }

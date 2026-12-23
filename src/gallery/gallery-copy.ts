@@ -1,5 +1,11 @@
 import type { IGalleryData } from './GalleryApp/GalleryApp.types';
 
+export class StaleCopyError extends Error {
+    constructor() {
+        super('The gallery changed. Refresh before copying.');
+    }
+}
+
 export const copyModes = ['name', 'constant', 'component'] as const;
 export type GalleryCopyMode = typeof copyModes[number];
 export const defaultCopyMode: GalleryCopyMode = 'name';

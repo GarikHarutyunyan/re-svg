@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { copyIcon } from '../extensions/vscode/src/copy-icon';
+import { createCopyFeedback } from '../src/gallery/GalleryApp/useGallery';
 import { createGalleryBridge } from '../extensions/vscode/webview/gallery-bridge';
 
 const data = {
@@ -38,23 +40,76 @@ test('webview bridge matches concurrent responses, errors and cancellation', asy
     bridge.receive({ id: messages.at(-1)!.id, result: data });
 });
 
-test('copy stays pinned to the visible preview until a refreshed font is ready', async () => {
-    const messages: Array<{ id: string; revision?: number }> = [];
-    const bridge = createGalleryBridge(message => { messages.push(message as typeof messages[number]); });
-    const refresh = bridge.host.loadGallery();
-    bridge.receive({ id: messages[0].id, result: { ...data, revision: 2, copyMode: 'name' } });
-    const next = await refresh;
+const createCopyBridge = (writeText: (text: string) => Promise<void>) => {
+    const snapshot = { ...data, revision: 2, copyMode: 'name' as const };
+    const bridge = createGalleryBridge(message => {
+        const request = message as Record<string, unknown>;
+        const { id } = request;
+        copyIcon(snapshot, request, { writeText }).then(
+            result => { bridge.receive({ id, result }); },
+            error => { bridge.receive({ id, error: error.message }); }
+        );
+    });
+    const messages: string[] = [];
+    const feedback = createCopyFeedback(message => { messages.push(message); });
 
-    // The old preview remains visible during font loading and after a decode failure.
-    const stale = bridge.host.copyIcon('arrow-left', data);
-    assert.equal(messages[1].revision, 1);
-    bridge.receive({ id: messages[1].id, error: 'The gallery changed. Refresh before copying.' });
-    await assert.rejects(stale, /gallery changed/);
+    return { host: bridge.host, snapshot, messages, feedback };
+};
 
-    const current = bridge.host.copyIcon('arrow-left', next);
-    assert.equal(messages[2].revision, 2);
-    bridge.receive({ id: messages[2].id, result: 'arrow-left' });
-    assert.equal(await current, 'arrow-left');
+test('only the current preview can write to the clipboard', async () => {
+    const written: string[] = [];
+    const { host, snapshot, messages, feedback } = createCopyBridge(async text => { written.push(text); });
+
+    // The previous preview stays visible until decoding succeeds, including after failure.
+    await feedback.copy(host, 'arrow-left', data);
+    assert.deepEqual(messages, ['The gallery changed. Refresh before copying.']);
+    assert.deepEqual(written, []);
+
+    await feedback.copy(host, 'arrow-left', snapshot);
+    assert.deepEqual(written, ['arrow-left']);
+    assert.equal(messages.at(-1), 'Copied arrow-left');
+});
+
+test('invalid icons and denied clipboard writes stay generic even if the wording matches', async () => {
+    const { host, snapshot, messages, feedback } = createCopyBridge(async () => {
+        throw new Error('The gallery changed. Refresh before copying.');
+    });
+    await feedback.copy(host, 'removed', snapshot);
+    await feedback.copy(host, 'arrow-left', snapshot);
+    assert.deepEqual(messages, ['Could not copy removed', 'Could not copy arrow-left']);
+});
+
+test('refresh preserves unrelated upload feedback', () => {
+    const messages: string[] = [];
+    const feedback = createCopyFeedback(message => { messages.push(message); });
+    feedback.setFeedback('Upload failed');
+    feedback.reset();
+    assert.deepEqual(messages, ['Upload failed']);
+});
+
+test('a refresh or newer copy supersedes delayed clipboard feedback', async () => {
+    const ids: string[] = [];
+    const bridge = createGalleryBridge(request => { ids.push((request as { id: string }).id); });
+    const messages: string[] = [];
+    const feedback = createCopyFeedback(message => { messages.push(message); });
+    const copy = () => { return feedback.copy(bridge.host, 'arrow-left', data); };
+    const stale = { code: 'stale-copy' };
+
+    const first = copy();
+    bridge.receive({ id: ids[0], result: stale });
+    await first;
+    const pending = copy();
+    feedback.reset();
+    bridge.receive({ id: ids[1], result: stale });
+    await pending;
+
+    const older = copy();
+    const latest = copy();
+    bridge.receive({ id: ids[3], result: 'arrow-left' });
+    await latest;
+    bridge.receive({ id: ids[2], result: stale });
+    await older;
+    assert.deepEqual(messages, ['The gallery changed. Refresh before copying.', '', 'Copied arrow-left']);
 });
 
 test('a recreated webview ignores late responses from the previous bridge', async () => {
