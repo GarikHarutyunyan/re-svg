@@ -10,13 +10,15 @@ export const preferredProject = <T extends { key: string }>(projects: T[], remem
     return projects.length === 1 ? projects[0] : undefined;
 };
 
-interface IProject {
+export interface IProject {
     readGallery(): Promise<IGalleryData>;
     isAvailable(): Promise<boolean>;
 }
 
 export const createProjectController = (clipboard: Parameters<typeof copyIcon>[2]) => {
     let revision = 0;
+    let copySequence = 0;
+    let writing = Promise.resolve();
     let active: IProject | undefined;
     let snapshot: (IGalleryData & { revision: number }) | undefined;
 
@@ -26,12 +28,25 @@ export const createProjectController = (clipboard: Parameters<typeof copyIcon>[2
         revision++;
     };
 
-    const request = async (project: IProject, message: Record<string, unknown>) => {
+    const request = async (project: IProject, message: Record<string, unknown>, isCurrent = () => { return true; }) => {
         if (active !== project) {
             throw new Error('Project closed or changed.');
         }
 
-        if (message.type === 'load') {
+        if (message.type === 'snapshot' && snapshot) {
+            const cached = snapshot;
+            if (await project.isAvailable() && cached === snapshot) {
+                return cached;
+            }
+
+            if (cached === snapshot) {
+                snapshot = undefined;
+            }
+            throw new Error('Gallery changed or project unavailable. Refresh to retry.');
+        }
+
+        if (message.type === 'load' || message.type === 'snapshot') {
+            snapshot = undefined;
             const current = ++revision;
             const data = await project.readGallery();
 
@@ -44,11 +59,24 @@ export const createProjectController = (clipboard: Parameters<typeof copyIcon>[2
         }
 
         if (message.type === 'copy') {
-            if (!await project.isAvailable() || active !== project || !snapshot || snapshot.revision !== revision) {
-                return { code: 'stale-copy' };
+            const current = ++copySequence;
+            const expected = snapshot;
+            const isAvailable = await project.isAvailable();
+
+            if (!isAvailable && expected === snapshot) {
+                snapshot = undefined;
             }
 
-            return copyIcon(snapshot, message, clipboard);
+            // A slower filesystem check must never overwrite a later click.
+            const write = writing.then(() => {
+                if (!isCurrent() || !isAvailable || current !== copySequence || active !== project || !expected || expected !== snapshot) {
+                    return { code: 'stale-copy' } as const;
+                }
+
+                return copyIcon(expected, message, clipboard);
+            });
+            writing = write.then(() => {}, () => {});
+            return write;
         }
 
         throw new Error('Unsupported gallery request.');

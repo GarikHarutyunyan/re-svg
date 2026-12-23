@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { createProjectController, preferredProject } from '../extensions/vscode/src/project-controller';
+import { galleryVisibility } from '../extensions/vscode/view-state';
 import { inspectProject } from '../extensions/vscode/src/project-state';
 
 const gallery = {
@@ -56,6 +57,9 @@ test('removed projects and failed refreshes invalidate clipboard access', async 
     const revision = await load();
     project.isAvailable = async () => { return false; };
     assert.deepEqual(await copy(revision), { code: 'stale-copy' });
+    project.isAvailable = async () => { return true; };
+    assert.deepEqual(await copy(revision), { code: 'stale-copy' });
+    project.isAvailable = async () => { return false; };
     await assert.rejects(load(), /removed/);
     project.isAvailable = async () => { return true; };
     project.readGallery = async () => { throw new Error('missing assets'); };
@@ -99,4 +103,89 @@ test('setup inspects config, nearest package and SVG sources before generation',
     await install(app, '0.9.0');
     await writeFile(join(app, 'icons', 'nested', 'arrow.svg'), '<svg/>');
     assert.deepEqual(await inspect(), { hasConfig: true, dependency: 'incompatible', source: 'populated', hasMetadata: false });
+});
+
+test('switching views reuses the snapshot until manual refresh', async () => {
+    const { controller, project, load } = fixture();
+    const revision = await load();
+    const cached = await controller.request(project, { type: 'snapshot' });
+    assert.ok(typeof cached === 'object' && 'revision' in cached);
+    assert.equal(cached.revision, revision);
+    assert.notEqual(await load(), revision);
+});
+
+test('a slower first availability check cannot overwrite the latest copy', async () => {
+    const { project, load, copy, written } = fixture();
+    const revision = await load();
+    let finish!: (value: boolean) => void;
+    project.isAvailable = () => { return new Promise(resolve => { finish = resolve; }); };
+    const earlier = copy(revision);
+    project.isAvailable = async () => { return true; };
+    assert.equal(await copy(revision), 'check');
+    finish(true);
+    assert.deepEqual(await earlier, { code: 'stale-copy' });
+    assert.deepEqual(written, ['check']);
+});
+
+test('clipboard writes finish in order even when the first write is already in progress', async () => {
+    let release!: () => void;
+    let started!: () => void;
+    const waiting = new Promise<void>(resolve => { release = resolve; });
+    const ready = new Promise<void>(resolve => { started = resolve; });
+    const writes: string[] = [];
+    const controller = createProjectController({ writeText: async text => {
+        if (text === 'check') {
+            started();
+            await waiting;
+        }
+        writes.push(text);
+    } });
+    const project = {
+        readGallery: async () => { return { ...gallery, state: { codepoints: { check: 1, next: 2 }, batches: {} } }; },
+        isAvailable: async () => { return true; }
+    };
+    controller.select(project);
+    const data = await controller.request(project, { type: 'load' });
+    assert.ok(typeof data === 'object' && 'revision' in data);
+    const copy = (iconId: string) => { return controller.request(project, { type: 'copy', iconId, revision: data.revision }); };
+    const first = copy('check');
+    await ready;
+    const second = copy('next');
+    await new Promise(resolve => { setImmediate(resolve); });
+    assert.deepEqual(writes, []);
+    release();
+    await Promise.all([first, second]);
+    assert.deepEqual(writes, ['check', 'next']);
+});
+
+test('only one visible gallery browses, including when the editor is split', () => {
+    for (const isEditorVisible of [true, false]) {
+        const sidebar = galleryVisibility(true, true, isEditorVisible);
+        const editor = galleryVisibility(false, isEditorVisible, isEditorVisible);
+        assert.equal(sidebar.isCollapsed, isEditorVisible);
+        assert.equal(sidebar.canBrowse, !isEditorVisible);
+        assert.equal(editor.canBrowse, isEditorVisible);
+        assert.equal(editor.isCollapsed, false);
+        assert.equal(galleryVisibility(true, false, isEditorVisible).canBrowse, false);
+    }
+});
+
+test('a collapsed view cannot complete a copy after project availability resolves', async () => {
+    const { controller, project, load, written } = fixture();
+    const revision = await load();
+    let isVisible = true;
+    const copy = controller.request(project, { type: 'copy', revision, iconId: 'check' }, () => { return isVisible; });
+    isVisible = false;
+    assert.deepEqual(await copy, { code: 'stale-copy' });
+    assert.deepEqual(written, []);
+});
+
+test('a missing config invalidates a cached handoff until the next verified read', async () => {
+    const { controller, project, load, copy } = fixture();
+    const revision = await load();
+    project.isAvailable = async () => { return false; };
+    await assert.rejects(controller.request(project, { type: 'snapshot' }), /unavailable/);
+    project.isAvailable = async () => { return true; };
+    assert.deepEqual(await copy(revision), { code: 'stale-copy' });
+    assert.equal(await copy(await load()), 'check');
 });

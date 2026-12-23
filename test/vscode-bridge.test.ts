@@ -15,7 +15,7 @@ test('webview bridge matches concurrent responses, errors and cancellation', asy
     const bridge = createGalleryBridge(message => { messages.push(message as typeof messages[number]); });
     const load = bridge.host.loadGallery();
     const copy = bridge.host.copyIcon('arrow-left', data);
-    assert.deepEqual(messages.map(message => { return message.type; }), ['load', 'copy']);
+    assert.deepEqual(messages.map(message => { return message.type; }), ['snapshot', 'copy']);
     assert.deepEqual(messages[1], { type: 'copy', id: messages[1].id, revision: 1, iconId: 'arrow-left' });
     bridge.receive(null);
     bridge.receive({ id: '0', result: {} });
@@ -28,6 +28,7 @@ test('webview bridge matches concurrent responses, errors and cancellation', asy
     bridge.receive({ id: messages.at(-1)!.id });
     await assert.rejects(unconfirmed, /Missing clipboard confirmation/);
     const failure = bridge.host.loadGallery();
+    assert.equal(messages.at(-1)!.type, 'load');
     bridge.receive({ id: messages.at(-1)!.id, error: 'missing assets' });
     await assert.rejects(failure, /missing assets/);
     const abort = new AbortController();
