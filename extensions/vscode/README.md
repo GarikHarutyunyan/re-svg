@@ -8,11 +8,13 @@ snippet you need. The gallery reads existing assets and leaves project files unc
 ## Open the gallery
 
 1. Open the local folder containing `re-svg.config.json` and generated assets.
-2. Open the Command Palette and run **Re Svg: Open Icon Gallery**.
-3. Choose the project if the workspace contains several configurations. VS Code remembers your choice for this workspace.
+2. Select **Re Svg** in the Activity Bar or run **Re Svg: Open Icon Gallery** from the Command Palette.
+3. Choose a project if prompted. VS Code remembers your choice for this workspace.
+4. Search by any part of an icon ID. Click an icon or focus it and press Enter to copy it.
 
-Use **Re Svg: Select Project** to switch projects. Changing the active file keeps the same gallery open.
-4. Search by any part of an icon ID. Select an icon to copy it.
+**Open Full Gallery** keeps your search in a single editor tab. The sidebar grid collapses while that tab is visible, including in split editors. Return to your code to see the grid again.
+
+Use **Select Project** to switch projects. Changing the active file keeps the same project selected.
 
 ![Searching for bo returns bolt and bookmark. Selecting bookmark copies its JSX.](assets/search.png)
 
@@ -38,7 +40,7 @@ the saved metadata before displaying it.
 
 ## Compatibility
 
-| Requirement | Preview 0.1.0 |
+| Requirement | Preview |
 | --- | --- |
 | Editor | VS Code desktop 1.95 or later |
 | Tested assets | [re-svg-pack 1.0.0](https://www.npmjs.com/package/re-svg-pack/v/1.0.0) |

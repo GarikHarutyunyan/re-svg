@@ -8,13 +8,14 @@ import type { MouseEvent } from 'react';
 
 interface IIconGridProps {
     icons: readonly string[];
+    isCompact?: boolean;
     onAdd?: () => void;
     onCopy: (id: string) => void;
     codepoints: Readonly<Record<string, number>>;
     family?: string;
 }
 
-export const IconGrid = ({ icons, onAdd, onCopy, codepoints, family }: IIconGridProps) => {
+export const IconGrid = ({ icons, isCompact, onAdd, onCopy, codepoints, family }: IIconGridProps) => {
     const handleCopy = (event: MouseEvent<HTMLButtonElement>) => {
         const id = event.currentTarget.dataset.icon;
 
@@ -23,6 +24,7 @@ export const IconGrid = ({ icons, onAdd, onCopy, codepoints, family }: IIconGrid
         }
     };
 
+    const gridClassName = clsx(styles.IconGrid, isCompact && styles.Compact);
     const addClassName = clsx(styles.IconTile, styles.AddTile);
     const canAdd = Boolean(onAdd);
     const tiles = icons.map(id => {
@@ -35,7 +37,7 @@ export const IconGrid = ({ icons, onAdd, onCopy, codepoints, family }: IIconGrid
         </button>);
     });
 
-    return (<div className={styles.IconGrid}>
+    return (<div className={gridClassName}>
       {canAdd && <button className={addClassName} type="button" aria-label="Add SVG icons" onClick={onAdd}>
         <span className={styles.Glyph} aria-hidden="true">+</span>
         <span>Add SVGs</span>

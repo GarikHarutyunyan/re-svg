@@ -15,6 +15,7 @@
   "files": [
     "dist/extension.cjs",
     "assets/icon-curve.png",
+    "assets/activity.svg",
     "media/gallery.js",
     "media/gallery.css",
     "README.md",
@@ -43,6 +44,16 @@
     }
   },
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "reSvg", "title": "Re Svg", "icon": "assets/activity.svg" }
+      ]
+    },
+    "views": {
+      "reSvg": [
+        { "type": "webview", "id": "reSvg.galleryView", "name": "Icons" }
+      ]
+    },
     "commands": [
       {
         "command": "reSvg.openGallery",
