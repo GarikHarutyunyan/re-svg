@@ -35,25 +35,26 @@ const optional = async <T>(read: () => Promise<T>) => {
     }
 };
 
-const packageStatus = async (root: string, folder: string) => {
+export const localPackage = async (root: string, folder: string) => {
     while (true) {
         const path = join(folder, 'node_modules', 're-svg-pack', 'package.json');
         const manifest = await optional(async () => { return readFile(await workspacePath(root, path), 'utf8'); });
 
         if (manifest !== undefined) {
             const pkg = JSON.parse(manifest);
-            return pkg?.name === 're-svg-pack' && pkg.version === '1.0.0' ? 'compatible' : 'incompatible';
+            const status = pkg?.name === 're-svg-pack' && pkg.version === '1.0.0' ? 'compatible' : 'incompatible';
+            return { status, cli: join(dirname(path), 'lib', 'cli.js') } as const;
         }
 
         if (!relative(root, folder) || dirname(folder) === folder) {
-            return 'missing';
+            return { status: 'missing' } as const;
         }
 
         folder = dirname(folder);
     }
 };
 
-const hasSvg = async (folder: string): Promise<boolean> => {
+export const hasSvg = async (folder: string): Promise<boolean> => {
     for (const entry of await readdir(folder, { withFileTypes: true })) {
         if (entry.isFile() && /\.svg$/i.test(entry.name)) {
             return true;
@@ -69,7 +70,7 @@ const hasSvg = async (folder: string): Promise<boolean> => {
 
 // Setup must work before the first generation. A metadata file alone does not verify a gallery.
 export const inspectProject = async (root: string, configPath: string) => {
-    const dependency = await packageStatus(root, dirname(configPath));
+    const { status: dependency } = await localPackage(root, dirname(configPath));
     const project = await optional(() => { return readConfig(root, configPath); });
 
     if (!project) {

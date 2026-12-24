@@ -71,4 +71,4 @@ jobs:
           mv re-svg-preview.vsix "re-svg-$TAG.vsix"
           gh release create "$TAG" "re-svg-$TAG.vsix" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --draft --prerelease --latest=false --title "Re Svg for VS Code ${TAG#vscode-v}" \
-            --notes "Read-only icon gallery for local projects generated with re-svg-pack 1.0.0."
+            --notes "Browse icons in the sidebar, set up a project, edit settings, review SVG imports and regenerate icons with re-svg-pack 1.0.0. [Extension changelog](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/extensions/vscode/CHANGELOG.md)"

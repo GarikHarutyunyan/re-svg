@@ -4,6 +4,10 @@
 
 Turn a folder of SVGs into typed icons for React. Generate an icon font and an editable `<Icon />` component, get autocomplete through `IconName`, and preview or import icons in a local gallery.
 
+## Use Re Svg in Visual Studio Code
+
+[Install Re Svg](https://marketplace.visualstudio.com/items?itemName=garikharutyunyan.re-svg) and open the Re Svg icon in the Activity Bar. The 0.2.0 preview adds project setup, settings, reviewed SVG imports and generation with the local `re-svg-pack@1.0.0` installation. [See the extension guide](extensions/vscode/README.md).
+
 ## Try the gallery
 
 Follow the React quickstart below, then run `npx icon-gen dev` from your project root and open the printed URL. Press Ctrl+C to stop the gallery.

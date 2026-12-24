@@ -2,6 +2,10 @@
 
 Read [CODE_GUIDELINES.md](CODE_GUIDELINES.md) before changing code. Apply its unit-test requirements when adding or changing utilities.
 
+## Code clarity
+
+- Use descriptive names and straightforward control flow first. Comment every part whose purpose or behavior is still unclear at first glance. Explain the reason, constraint or edge case beside the relevant code. Skip comments that only repeat what clear names and code already say.
+
 ## Before implementation
 
 - During planning and before writing code, evaluate whether the proposed change is necessary, even if it is already in `ROADMAP.md`. Challenge items whose value no longer justifies the work.
@@ -24,6 +28,8 @@ Read [CODE_GUIDELINES.md](CODE_GUIDELINES.md) before changing code. Apply its un
 Choose the product, scope and version during roadmap discussion. Branch from `master` using `release/vX.Y.Z` or `release/vX.Y.Z-rc.N` for npm and `release/vscode-vX.Y.Z` for VS Code. Keep one active branch for the next planned release. An urgent production patch may have a concurrent release branch as described below.
 
 ## Developing features and fixes
+
+- Give each pull request a descriptive title in plain language that states what changes. Use the same descriptive name in plans, status updates and documentation. Do not use letter labels, initials, abbreviations or internal task codes as pull request names. Use GitHub numbers for links and preserve official product names.
 
 - Start each feature from its target release branch. Name its branch `feature/<short-name>`, using lowercase words separated by hyphens.
 - Start each independent bugfix from its target release branch. Name its branch `branch/<short-bug-name>`, using lowercase words separated by hyphens.

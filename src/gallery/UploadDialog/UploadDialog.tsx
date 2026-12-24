@@ -13,10 +13,11 @@ interface IUploadDialogProps {
     onRename: (index: number, name: string) => void;
     onRemove: (index: number) => void;
     onCancel: () => void;
+    onReviewAgain: () => void;
     onConfirm: () => void;
 }
 
-export const UploadDialog = ({ uploads, review, isBusy, error, warning, onRename, onRemove, onCancel, onConfirm }: IUploadDialogProps) => {
+export const UploadDialog = ({ uploads, review, isBusy, error, warning, onRename, onRemove, onCancel, onReviewAgain, onConfirm }: IUploadDialogProps) => {
     const dialog = useRef<HTMLDialogElement>(null);
 
     const isOpen = uploads.length > 0;
@@ -67,6 +68,7 @@ export const UploadDialog = ({ uploads, review, isBusy, error, warning, onRename
     });
     const hasErrors = review.some(row => { return Boolean(row.error); });
     const isConfirmDisabled = isBusy || !isOpen || review.length !== uploads.length || hasErrors;
+    const canRetry = !!error && !isBusy;
     const confirmLabel = isBusy ? 'Generating…' : 'Import SVGs';
 
     return (<dialog ref={dialog} className={styles.ImportDialog} aria-labelledby="import-title" onCancel={handleCancel}>
@@ -78,6 +80,7 @@ export const UploadDialog = ({ uploads, review, isBusy, error, warning, onRename
       {error && <p role="alert" className={styles.FormError}>{error}</p>}
       <footer>
         <button type="button" disabled={isBusy} onClick={onCancel}>Cancel</button>
+        {canRetry && <button type="button" onClick={onReviewAgain}>Review again</button>}
         <button type="button" className={styles.Confirm} disabled={isConfirmDisabled} onClick={onConfirm}>
           {confirmLabel}
         </button>

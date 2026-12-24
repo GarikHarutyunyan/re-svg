@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+    ssr: { noExternal: ['sax', 'slugify'] },
     build: {
         ssr: resolve('extensions/vscode/src/extension.ts'),
         outDir: 'extensions/vscode/dist', emptyOutDir: true,

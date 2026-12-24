@@ -1,6 +1,6 @@
 import { StaleCopyError } from '../../../src/gallery/gallery-copy';
 
-import type { IReadOnlyGalleryHost } from '../../../src/gallery/gallery-host';
+import type { IGalleryHost } from '../../../src/gallery/gallery-host';
 import type { IGalleryData } from '../../../src/gallery/GalleryApp/GalleryApp.types';
 
 type Finish = (error?: Error, value?: unknown) => void;
@@ -21,10 +21,15 @@ export const createGalleryBridge = (postMessage: (message: object) => void) => {
         const finish = pending.get(message.id);
         finish?.(message.error ? new Error(String(message.error)) : undefined, message.result);
     };
-    const send = (request: { type: 'snapshot' | 'load' } | { type: 'copy'; iconId: string; revision: number }, signal?: AbortSignal): Promise<unknown> => {
+    const send = <T = unknown>(request: { type: string; [key: string]: unknown }, signal?: AbortSignal): Promise<T> => {
         return new Promise((resolve, reject) => {
             const id = crypto.randomUUID();
-            const timer = setTimeout(() => { finish(new Error('Gallery request timed out. Retry.')); }, 15000);
+            // Never offer a retry while a generator may still be publishing files.
+            const canRunGenerator = request.type === 'generate' || request.type === 'import';
+            const timeout = request.type === 'directory' ? 180000 : 15000;
+            const timer = canRunGenerator ? undefined : setTimeout(() => {
+                finish(new Error('Gallery request timed out. Retry.'));
+            }, timeout);
             const cancel = () => { finish(new DOMException('Aborted', 'AbortError')); };
             const finish: Finish = (error, value) => {
                 clearTimeout(timer);
@@ -34,7 +39,7 @@ export const createGalleryBridge = (postMessage: (message: object) => void) => {
                 if (error) {
                     reject(error);
                 } else {
-                    resolve(value);
+                    resolve(value as T);
                 }
             };
 
@@ -55,7 +60,12 @@ export const createGalleryBridge = (postMessage: (message: object) => void) => {
         });
     };
     let isInitial = true;
-    const host: IReadOnlyGalleryHost = {
+    const host: IGalleryHost = {
+        loadConfig: signal => { return send({ type: 'config' }, signal); },
+        saveConfig: (contents, version) => { return send({ type: 'save', contents, version }); },
+        pickDirectory: () => { return send({ type: 'directory' }); },
+        reviewUploads: (uploads, signal) => { return send({ type: 'review', uploads }, signal); },
+        importIcons: (uploads, version) => { return send({ type: 'import', uploads, version }); },
         loadGallery: async signal => {
             // Reuse the current revision on handoff. Refresh and Retry always read from disk.
             const type = isInitial ? 'snapshot' : 'load';
@@ -82,5 +92,6 @@ export const createGalleryBridge = (postMessage: (message: object) => void) => {
         }
     };
 
-    return { host, receive };
+    const generate = () => { return send<void>({ type: 'generate' }); };
+    return { host, receive, generate };
 };
