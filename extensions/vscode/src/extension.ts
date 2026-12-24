@@ -68,6 +68,7 @@ export const activate = (context: vscode.ExtensionContext) => {
     let projectId = 0;
     let epoch = 0;
     let settingsRevision = 0;
+    let editorRevision = 0;
     let section: IViewState['section'] = 'gallery';
     let incoming: IViewState['incoming'];
     let hasDraft = false;
@@ -84,7 +85,7 @@ export const activate = (context: vscode.ExtensionContext) => {
 
     const sync = (view: vscode.WebviewPanel | vscode.WebviewView) => {
         const state: IViewState = {
-            projectId, label: active?.label, query, notice, epoch, settingsRevision, section, hasDraft,
+            projectId, label: active?.label, query, notice, epoch, settingsRevision, editorRevision, section, hasDraft,
             isBusy: !!operation, isTrusted: vscode.workspace.isTrusted,
             incoming: view === panel ? incoming : undefined,
             ...visibilityOf(view)
@@ -160,6 +161,11 @@ export const activate = (context: vscode.ExtensionContext) => {
             const check = () => { signal.throwIfAborted(); target.check(); };
             return projectAction({ ...target, check }, request, signal);
         });
+        // Only a sidebar save should reload the clean form. A form's own save
+        // already accepts the new version and should keep its confirmation visible.
+        if (type === 'save' && !isEditor && !hasDraft) {
+            editorRevision++;
+        }
         reviewed = undefined;
         // Invalidate the old clipboard snapshot before either view can request the new gallery.
         controller.select(active?.project);

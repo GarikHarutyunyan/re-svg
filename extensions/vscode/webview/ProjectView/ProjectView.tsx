@@ -126,7 +126,7 @@ export const ProjectView = ({ state, bridge, send }: IProjectViewProps) => {
       {showNotice && <p role="status">{notice}</p>}
       {isCollapsed && <p role="status">Gallery open in the editor.</p>}
       {status && <p role="status">{status}</p>}
-      {isSettings && <ConfigEditor host={host} onDirtyChange={notify}/>}
+      {isSettings && <ConfigEditor key={state.editorRevision} host={host} onDirtyChange={notify}/>}
       {showGallery && <ReadOnlyGallery key={epoch} host={host} initialQuery={query} onSearch={search} isCompact={isSidebar}/>}
       <UploadDialog uploads={tools.uploads} review={tools.review} warning={tools.warning} isBusy={tools.isBusy} error={tools.error}
           onRename={tools.handleRename} onRemove={tools.handleRemove} onCancel={tools.handleCancel} onReviewAgain={tools.reviewAgain} onConfirm={tools.confirm}/>

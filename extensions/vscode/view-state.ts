@@ -4,6 +4,7 @@ export interface IViewState {
     projectId: number;
     epoch: number;
     settingsRevision: number;
+    editorRevision: number;
     isTrusted: boolean;
     isBusy: boolean;
     hasDraft: boolean;
