@@ -47,6 +47,10 @@
       {
         "command": "reSvg.openGallery",
         "title": "Re Svg: Open Icon Gallery"
+      },
+      {
+        "command": "reSvg.selectProject",
+        "title": "Re Svg: Select Project"
       }
     ]
   },

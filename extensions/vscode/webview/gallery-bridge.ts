@@ -1,3 +1,5 @@
+import { StaleCopyError } from '../../../src/gallery/gallery-copy';
+
 import type { IReadOnlyGalleryHost } from '../../../src/gallery/gallery-host';
 import type { IGalleryData } from '../../../src/gallery/GalleryApp/GalleryApp.types';
 
@@ -61,6 +63,10 @@ export const createGalleryBridge = (postMessage: (message: unknown) => void) => 
             }
 
             const text = await send({ type: 'copy', iconId, revision: data.revision });
+
+            if (text && typeof text === 'object' && 'code' in text && text.code === 'stale-copy') {
+                throw new StaleCopyError();
+            }
 
             if (typeof text !== 'string') {
                 throw new Error('Missing clipboard confirmation.');

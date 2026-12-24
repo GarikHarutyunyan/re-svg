@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 
+import { StaleCopyError } from '../gallery-copy';
+
 import type { IReadOnlyGalleryHost } from '../gallery-host';
 import type { IGalleryData } from './GalleryApp.types';
 
@@ -24,11 +26,45 @@ export const orderedIconIds = ({ codepoints, batches }: IGalleryData['state']) =
     });
 };
 
+export const createCopyFeedback = (show: (message: string) => void) => {
+    let sequence = 0;
+    let hasCopyFeedback = false;
+    const setFeedback = (message: string) => {
+        sequence++;
+        hasCopyFeedback = false;
+        show(message);
+    };
+    const reset = () => {
+        sequence++;
+        if (hasCopyFeedback) {
+            hasCopyFeedback = false;
+            show('');
+        }
+    };
+    const copy = async (host: IReadOnlyGalleryHost, id: string, data: IGalleryData) => {
+        const current = ++sequence;
+        let message: string;
+        try {
+            message = `Copied ${await host.copyIcon(id, data)}`;
+        } catch (error) {
+            message = error instanceof StaleCopyError ? error.message : `Could not copy ${id}`;
+        }
+
+        if (current === sequence) {
+            hasCopyFeedback = true;
+            show(message);
+        }
+    };
+
+    return { copy, reset, setFeedback };
+};
+
 export const useGallery = (host: IReadOnlyGalleryHost) => {
     const [preview, setPreview] = useState<{ data: IGalleryData; face?: FontFace }>();
     const [request, setRequest] = useState(0);
     const [error, setError] = useState('');
-    const [feedback, setFeedback] = useState('');
+    const [feedback, showFeedback] = useState('');
+    const [copyFeedback] = useState(() => { return createCopyFeedback(showFeedback); });
     const data = preview?.data;
     const icons = useMemo(() => { return data ? orderedIconIds(data.state) : []; }, [data]);
 
@@ -49,28 +85,24 @@ export const useGallery = (host: IReadOnlyGalleryHost) => {
     }, [host, request]);
 
     useLayoutEffect(() => {
+        copyFeedback.reset();
         const face = preview?.face;
 
         if (face) {
             document.fonts.add(face);
             return () => { document.fonts.delete(face); };
         }
-    }, [preview]);
+    }, [preview, copyFeedback]);
 
     const copy = async (id: string) => {
         if (!data) {
             return;
         }
 
-        try {
-            const text = await host.copyIcon(id, data);
-            setFeedback(`Copied ${text}`);
-        } catch {
-            setFeedback(`Could not copy ${id}`);
-        }
+        await copyFeedback.copy(host, id, data);
     };
 
     const refresh = () => { setRequest(value => { return value + 1; }); };
 
-    return { data, icons, copy, feedback, setFeedback, family: preview?.face?.family, error, refresh };
+    return { data, icons, copy, feedback, setFeedback: copyFeedback.setFeedback, family: preview?.face?.family, error, refresh };
 };
