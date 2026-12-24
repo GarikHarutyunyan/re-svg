@@ -69,7 +69,7 @@ export const ProjectView = ({ state, bridge, send }: IProjectViewProps) => {
             }
         });
         return () => { abort.abort(); };
-    }, [host, epoch, showCopy]);
+    }, [host, epoch, state.settingsRevision, showCopy]);
 
     useEffect(() => {
         if (incoming) {
@@ -89,7 +89,7 @@ export const ProjectView = ({ state, bridge, send }: IProjectViewProps) => {
             setFile(await host.saveConfig(contents, file.version));
             setStatus('Copy format saved.');
         } catch (error) {
-            setStatus(String(error));
+            setStatus(error instanceof Error ? error.message : String(error));
         }
     };
 

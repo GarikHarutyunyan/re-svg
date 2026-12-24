@@ -3,6 +3,7 @@ import type { IUpload } from '../../src/gallery/server/upload-review';
 export interface IViewState {
     projectId: number;
     epoch: number;
+    settingsRevision: number;
     isTrusted: boolean;
     isBusy: boolean;
     hasDraft: boolean;

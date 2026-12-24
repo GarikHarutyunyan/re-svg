@@ -22,8 +22,8 @@ const executable = (name: string) => {
     throw new Error('Install ' + name + ' and restart VS Code.');
 };
 
-export const run = async (cwd: string, command: string, args: string[], signal: AbortSignal) => {
-    signal.throwIfAborted();
+export const run = async (cwd: string, command: string, args: string[], signal?: AbortSignal) => {
+    signal?.throwIfAborted();
     return new Promise<string>((resolve, reject) => {
         const child = spawn(command, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
         let output = '';
@@ -35,12 +35,12 @@ export const run = async (cwd: string, command: string, args: string[], signal: 
             stopped = true;
             child.kill('SIGKILL');
         };
-        const timer = setTimeout(cancel, 120000);
-        signal.addEventListener('abort', cancel, { once: true });
+        const timer = signal && setTimeout(cancel, 120000);
+        signal?.addEventListener('abort', cancel, { once: true });
         child.on('error', reject);
         child.once('close', code => {
             clearTimeout(timer);
-            signal.removeEventListener('abort', cancel);
+            signal?.removeEventListener('abort', cancel);
             if (stopped) {
                 reject(new Error('Command interrupted or timed out. Check files before retrying.'));
             } else if (code !== 0) {
@@ -86,5 +86,8 @@ export const generate = async (target: ITarget, signal: AbortSignal, version?: s
         throw new Error('Generation requires Node.js 22 or newer.');
     }
     await loadSettings(target, file.version);
-    await run(cwd, node, [cli, '--config', target.path], signal);
+    // Once the generator starts, only it can safely finish publication and release
+    // its locks. Cancellation and timeouts still apply to the preflight checks.
+    signal.throwIfAborted();
+    await run(cwd, node, [cli, '--config', target.path]);
 };

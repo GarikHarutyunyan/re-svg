@@ -67,6 +67,7 @@ export const activate = (context: vscode.ExtensionContext) => {
     let active: { key: string; label: string; uri: vscode.Uri; project: IProject; folder: vscode.WorkspaceFolder } | undefined;
     let projectId = 0;
     let epoch = 0;
+    let settingsRevision = 0;
     let section: IViewState['section'] = 'gallery';
     let incoming: IViewState['incoming'];
     let hasDraft = false;
@@ -83,7 +84,7 @@ export const activate = (context: vscode.ExtensionContext) => {
 
     const sync = (view: vscode.WebviewPanel | vscode.WebviewView) => {
         const state: IViewState = {
-            projectId, label: active?.label, query, notice, epoch, section, hasDraft,
+            projectId, label: active?.label, query, notice, epoch, settingsRevision, section, hasDraft,
             isBusy: !!operation, isTrusted: vscode.workspace.isTrusted,
             incoming: view === panel ? incoming : undefined,
             ...visibilityOf(view)
@@ -114,15 +115,10 @@ export const activate = (context: vscode.ExtensionContext) => {
         operation = task;
         update();
         try {
-            return await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Re Svg', cancellable: true },
-                async (_, token) => {
-                    const listener = token.onCancellationRequested(() => { task.abort(); });
-                    try {
-                        return await work(task.signal);
-                    } finally {
-                        listener.dispose();
-                    }
-                });
+            return await vscode.window.withProgress(
+                { location: vscode.ProgressLocation.Notification, title: 'Re Svg', cancellable: false },
+                () => { return work(task.signal); }
+            );
         } finally {
             operation = undefined;
             update();
@@ -240,11 +236,20 @@ export const activate = (context: vscode.ExtensionContext) => {
                     if (!canBrowse()) {
                         return;
                     }
+                    // Manual refresh in either view must also replace the sidebar's saved version.
+                    if (type === 'load' && sidebar) {
+                        settingsRevision++;
+                        sync(sidebar);
+                    }
                     response = { result: await controller.request(selected.project, request, canBrowse) };
                 } else {
                     response = { result: await action(request, view === panel) };
                 }
             } catch (error) {
+                if (type === 'save' && sidebar && selected === active) {
+                    settingsRevision++;
+                    sync(sidebar);
+                }
                 response = { error: error instanceof Error ? error.message : String(error) };
             }
 

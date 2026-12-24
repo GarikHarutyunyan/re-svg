@@ -24,7 +24,12 @@ export const createGalleryBridge = (postMessage: (message: object) => void) => {
     const send = <T = unknown>(request: { type: string; [key: string]: unknown }, signal?: AbortSignal): Promise<T> => {
         return new Promise((resolve, reject) => {
             const id = crypto.randomUUID();
-            const timer = setTimeout(() => { finish(new Error('Gallery request timed out. Retry.')); }, ['generate', 'import', 'directory'].includes(request.type) ? 180000 : 15000);
+            // Never offer a retry while a generator may still be publishing files.
+            const canRunGenerator = request.type === 'generate' || request.type === 'import';
+            const timeout = request.type === 'directory' ? 180000 : 15000;
+            const timer = canRunGenerator ? undefined : setTimeout(() => {
+                finish(new Error('Gallery request timed out. Retry.'));
+            }, timeout);
             const cancel = () => { finish(new DOMException('Aborted', 'AbortError')); };
             const finish: Finish = (error, value) => {
                 clearTimeout(timer);

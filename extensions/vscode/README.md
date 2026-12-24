@@ -29,7 +29,7 @@ Use **Select Project** to switch projects. Changing the active file keeps the sa
 
 ## Copy formats
 
-Changing **Copy on click** in the sidebar immediately saves `gallery.copyOnClick` in the selected project's `re-svg.config.json`. Use **Settings** for advanced changes. Save or reload any draft before switching projects. If another editor changed the file, reload it before trying again.
+Changing **Copy on click** in the sidebar immediately saves `gallery.copyOnClick` in the selected project's `re-svg.config.json`. Use **Settings** for advanced changes. Save or reload any draft before switching projects. If another editor changed the file, the sidebar reloads the current copy format. Review it before trying again. In advanced settings, use **Reload from disk** to discard your draft and load the current file.
 
 | Setting | Example for the check icon |
 | --- | --- |
@@ -44,9 +44,9 @@ React exports are unavailable, the gallery copies the ID.
 
 Choose **Add SVGs**, drop files onto the gallery, or use **Re Svg: Add SVGs** in Explorer. Review the destination, filenames and icon IDs. Rename or remove conflicts before choosing **Import SVGs**. Each batch supports up to 100 files and 4 MB.
 
-Import runs the project's generator once. If generation fails, the extension removes unchanged files added by this import and reports any files it preserved. Use **Review again** after correcting a problem to recheck the same batch before approving it. If generation succeeded but the gallery failed to load, use **Refresh** to retry without importing again.
+Import runs the project's generator once. If generation fails, the extension removes unchanged files added by this import and reports any files it preserved. If another save prevents recovery at the original filename, the error gives the path of the preserved recovery file. Use **Review again** after correcting a problem to recheck the same batch before approving it. If generation succeeded but the gallery failed to load, use **Refresh** to retry without importing again.
 
-Use **Generate Icons** after editing source SVGs or generation settings. **Refresh** only reads previously generated assets and keeps the current search.
+Use **Generate Icons** after editing source SVGs or generation settings. Once generation starts, let it finish so it can release its locks. **Refresh** reads the generated assets and sidebar copy preference and keeps your current search.
 
 ## Compatibility
 

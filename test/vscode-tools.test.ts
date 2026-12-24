@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, promises as fs, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { test, type TestContext } from 'node:test';
 
 import { generate, installArgs, run } from '../extensions/vscode/src/commands';
@@ -129,11 +130,11 @@ test('settings and setup reject regular files as folders but setup can create mi
     assert.equal((await loadSettings(target)).version, original.version);
 });
 
-test('an external edit just before publication is restored instead of being overwritten', async t => {
+test('an external edit just before publication is preserved', async t => {
     const target = await fixture(t);
     const original = await loadSettings(target);
     const external = '{"inputDir":"icons","name":"external"}';
-    // Inject the edit after the staged file was written and the previous digest checked.
+    // Race the final version check after the replacement has been staged.
     target.check = () => {
         if (readdirSync(target.root).some(name => { return name.endsWith('.tmp'); })) {
             writeFileSync(target.path, external);
@@ -144,17 +145,64 @@ test('an external edit just before publication is restored instead of being over
     assert.deepEqual(readdirSync(target.root).sort(), ['icons', 're-svg.config.json']);
 });
 
-test('a competing save during publication wins and the displaced original is retained', async t => {
+test('an interrupted save leaves the original configuration in place at every check', async t => {
     const target = await fixture(t);
     const original = await loadSettings(target);
     target.check = () => {
-        if (readdirSync(target.root).some(name => { return name.endsWith('.original'); })) {
-            writeFileSync(target.path, 'other save', { flag: 'wx' });
+        assert.equal(readFileSync(target.path, 'utf8'), original.contents);
+        if (readdirSync(target.root).some(name => { return name.endsWith('.tmp'); })) {
+            throw new Error('interrupted');
         }
     };
-    await assert.rejects(saveSettings(target, original.contents, original.version), /Original saved at/);
-    assert.equal(await readFile(target.path, 'utf8'), 'other save');
-    const backup = readdirSync(target.root).find(name => { return name.endsWith('.original'); });
-    assert.ok(backup);
-    assert.equal(await readFile(join(target.root, backup), 'utf8'), original.contents);
+    await assert.rejects(saveSettings(target, original.contents + ' ', original.version), /interrupted/);
+    assert.equal(await readFile(target.path, 'utf8'), original.contents);
+    assert.deepEqual(readdirSync(target.root).sort(), ['icons', 're-svg.config.json']);
+});
+
+test('rollback keeps a new save at the same path and reports the displaced edit', async t => {
+    const target = await fixture(t);
+    const { version } = await reviewBatch(target, uploads);
+    const edited = join(target.input, 'back.svg');
+    const rename = fs.rename;
+    // Reproduce the editor saving a new version while the old file is being inspected.
+    t.mock.method(fs, 'rename', async (from: string, to: string) => {
+        await rename(from, to);
+        if (from === edited) {
+            await writeFile(edited, 'newer edit', { flag: 'wx' });
+        }
+    });
+    await assert.rejects(importBatch(target, uploads, version, async () => {
+        await writeFile(edited, 'first edit');
+        throw new Error('generation failed');
+    }), /Preserved: .*\.recovery/);
+    assert.equal(await readFile(edited, 'utf8'), 'newer edit');
+    const recovery = readdirSync(target.input).find(name => { return name.endsWith('.recovery'); });
+    assert.ok(recovery);
+    assert.equal(await readFile(join(target.input, recovery), 'utf8'), 'first edit');
+    assert.equal(existsSync(join(target.input, 'forward.svg')), false);
+});
+
+test('a generator already holding a lock gets to release it before a retry', async t => {
+    const target = await fixture(t);
+    const dir = join(target.root, 'node_modules', 're-svg-pack');
+    const lock = join(target.root, 'generation.lock');
+    const abort = new AbortController();
+    await mkdir(join(dir, 'lib'), { recursive: true });
+    await writeFile(join(dir, 'package.json'), '{"name":"re-svg-pack","version":"1.0.0"}');
+    await writeFile(join(dir, 'lib', 'cli.js'), [
+        'const fs = require("node:fs");',
+        'fs.writeFileSync("generation.lock", "", { flag: "wx" });',
+        'setTimeout(() => fs.unlinkSync("generation.lock"), 500);'
+    ].join('\n'));
+    const started = generate(target, abort.signal);
+    for (let i = 0; i < 500 && !existsSync(lock); i++) {
+        await wait(10);
+    }
+    assert.ok(existsSync(lock));
+    abort.abort();
+    await started;
+    assert.equal(existsSync(lock), false);
+    await assert.rejects(generate(target, abort.signal), { name: 'AbortError' });
+    await generate(target, new AbortController().signal);
+    assert.equal(existsSync(lock), false);
 });

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { constants, copyFile, link, lstat, open, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { readFileSync, renameSync } from 'node:fs';
+import { constants, copyFile, link, lstat, open, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { generationDefaults, resolveGenerationConfig } from '../../../src/config/generation-config';
@@ -90,14 +91,14 @@ export const loadSettings = async (target: ITarget, version?: string) => {
     const contents = await readFile(path, 'utf8');
     const current = digest(contents);
     if (version !== undefined && version !== current) {
-        throw new Error('Settings changed on disk. Reload and review your changes.');
+        throw new Error('Settings changed on disk. Review the latest settings before trying again.');
     }
     target.check();
     return { path, contents, version: current };
 };
 
-// Both publication and recovery must fail if another editor has created the destination.
-const publishExclusive = async (source: string, path: string) => {
+// Recovery must never overwrite a file another editor has saved at the original path.
+const restoreExclusive = async (source: string, path: string) => {
     try {
         await link(source, path);
     } catch (error) {
@@ -113,7 +114,6 @@ const publishExclusive = async (source: string, path: string) => {
 const publishSettings = async (target: ITarget, contents: string, version: string) => {
     const path = target.path;
     const staged = join(dirname(path), '.re-svg-' + randomUUID() + '.tmp');
-    const previous = staged + '.original';
     const handle = await open(staged, 'wx');
     try {
         try {
@@ -121,26 +121,17 @@ const publishSettings = async (target: ITarget, contents: string, version: strin
         } finally {
             await handle.close();
         }
-        // Check again after staging. A normal rename would silently replace an intervening edit.
-        await loadSettings(target, version);
-        await rename(path, previous);
-        try {
-            // Verify the exact file we displaced. Exclusive linking also protects a new file
-            // created by another editor between the move and publication.
-            await loadSettings({ ...target, path: previous }, version);
-            await publishExclusive(staged, path);
-        } catch (error) {
-            try {
-                await publishExclusive(previous, path);
-            } catch {
-                throw new Error('Could not restore settings without overwriting another file. Original saved at ' + previous);
-            }
-            await unlink(previous);
-            throw error;
+        // Keep the live config in place even if the host exits mid-save. Do the last
+        // version check and same-folder rename without yielding to another host event.
+        await checkPath(target.root, path);
+        target.check();
+        if (digest(readFileSync(path)) !== version) {
+            throw new Error('Settings changed on disk. Review the latest settings before trying again.');
         }
-        await unlink(previous);
-    } finally {
-        await unlink(staged);
+        renameSync(staged, path);
+    } catch (error) {
+        await rm(staged, { force: true });
+        throw error;
     }
 };
 
@@ -167,6 +158,50 @@ export const reviewBatch = async (target: ITarget, uploads: unknown) => {
     return { version, rows, warning: 'Destination: ' + settings.inputDir };
 };
 
+interface IAddition {
+    path: string;
+    svg: string;
+    ino: bigint;
+    dev: bigint;
+}
+
+const rollbackAddition = async (root: string, item: IAddition) => {
+    const recovery = join(dirname(item.path), '.re-svg-' + randomUUID() + '.recovery');
+    try {
+        const entry = await checkPath(root, item.path);
+        if (!entry) {
+            return;
+        }
+        if (!entry.isFile()) {
+            return item.path;
+        }
+        // Claim the candidate before checking it. A later save at the public path
+        // now creates a separate file that rollback never deletes.
+        await rename(item.path, recovery);
+    } catch {
+        return item.path;
+    }
+
+    try {
+        const before = await lstat(recovery, { bigint: true });
+        if (before.isFile() && before.ino === item.ino && before.dev === item.dev) {
+            const bytes = await readFile(recovery);
+            const after = await lstat(recovery, { bigint: true });
+            // An editor may still have the moved file open for writing.
+            if (bytes.equals(Buffer.from(item.svg)) && before.mtimeNs === after.mtimeNs && before.ctimeNs === after.ctimeNs) {
+                await unlink(recovery);
+                return;
+            }
+        }
+        await restoreExclusive(recovery, item.path);
+        await unlink(recovery);
+        return item.path;
+    } catch {
+        // If the original name was reclaimed, report where the other version is kept.
+        return recovery;
+    }
+};
+
 export const importBatch = async (target: ITarget, uploads: unknown, version: string, generate: (version: string) => Promise<void>) => {
     if (!validUploads(uploads)) {
         throw new Error('Invalid SVG batch.');
@@ -178,7 +213,7 @@ export const importBatch = async (target: ITarget, uploads: unknown, version: st
     }
 
     const settings = await validateSettings(target, file.contents);
-    const added: Array<{ path: string; svg: string; ino: bigint; dev: bigint }> = [];
+    const added: IAddition[] = [];
     try {
         for (const [index, row] of review.rows.entries()) {
             const path = join(settings.inputDir, row.filename);
@@ -198,19 +233,9 @@ export const importBatch = async (target: ITarget, uploads: unknown, version: st
     } catch (error) {
         const remaining: string[] = [];
         for (const item of added) {
-            try {
-                await checkPath(target.root, item.path);
-                const stat = await lstat(item.path, { bigint: true });
-                // A replacement can have identical contents. Roll back only our original file.
-                if (item.ino === stat.ino && item.dev === stat.dev && await readFile(item.path, 'utf8') === item.svg) {
-                    await unlink(item.path);
-                } else {
-                    remaining.push(item.path);
-                }
-            } catch (reason) {
-                if ((reason as NodeJS.ErrnoException).code !== 'ENOENT') {
-                    remaining.push(item.path);
-                }
+            const preserved = await rollbackAddition(target.root, item);
+            if (preserved) {
+                remaining.push(preserved);
             }
         }
         if (remaining.length) {
