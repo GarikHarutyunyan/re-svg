@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type MouseEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type MouseEvent } from 'react';
 
 import { copyModes, defaultCopyMode, type GalleryCopyMode } from '../gallery-copy';
 import { generationDefaults, supportedFonts } from '../../config/generation-config';
@@ -26,10 +26,13 @@ const fields = [
 
 interface IConfigEditorProps {
     host: IGalleryHost;
+    onDirtyChange?: (isDirty: boolean) => void;
 }
 
-export const ConfigEditor = ({ host }: IConfigEditorProps) => {
+export const ConfigEditor = ({ host, onDirtyChange }: IConfigEditorProps) => {
     const { file, draft, isDirty, isLoading, isSaving, error, status, setError, save, update, handleReload } = useProjectConfig(host);
+
+    useEffect(() => { onDirtyChange?.(isDirty); }, [isDirty, onDirtyChange]);
 
     const [isPicking, setIsPicking] = useState(false);
 

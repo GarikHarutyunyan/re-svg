@@ -25,6 +25,8 @@ Choose the product, scope and version during roadmap discussion. Branch from `ma
 
 ## Developing features and fixes
 
+- Give each pull request a descriptive title in plain language that states what changes. Use the same descriptive name in plans, status updates and documentation. Do not use letter labels, initials, abbreviations or internal task codes as pull request names. Use GitHub numbers for links and preserve official product names.
+
 - Start each feature from its target release branch. Name its branch `feature/<short-name>`, using lowercase words separated by hyphens.
 - Start each independent bugfix from its target release branch. Name its branch `branch/<short-bug-name>`, using lowercase words separated by hyphens.
 - A fix specific to an ongoing feature may be a commit on that feature branch until its PR merges. After that merge, give the fix its own bugfix branch and PR, even if the feature has yet to ship.

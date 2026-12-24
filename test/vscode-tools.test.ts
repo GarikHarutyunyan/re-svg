@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+
+import { generate, installArgs, run } from '../extensions/vscode/src/commands';
+import { checkPath, importBatch, loadSettings, reviewBatch, saveSettings, validateSettings } from '../extensions/vscode/src/project-tools';
+
+const fixture = async (t: TestContext) => {
+    const root = await mkdtemp(join(tmpdir(), 're svg tools '));
+    t.after(() => { return rm(root, { recursive: true, force: true }); });
+    const path = join(root, 're-svg.config.json');
+    const input = join(root, 'icons');
+    await mkdir(input);
+    await writeFile(path, '{"inputDir":"icons","outputDir":"out"}');
+    return { root, path, input, check: () => {} };
+};
+const uploads = ['back', 'forward'].map(name => {
+    return { name, original: name + '.svg', svg: '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h5v5z"/></svg>' };
+});
+
+test('settings reject stale versions, invalid paths, dirty targets and invalid fields', async t => {
+    const target = await fixture(t);
+    const file = await loadSettings(target);
+    const contents = '{"inputDir":"icons","gallery":{"copyOnClick":"component"}}';
+    const next = await saveSettings(target, contents, file.version);
+    assert.equal((await loadSettings(target)).version, next.version);
+    await assert.rejects(saveSettings(target, file.contents, file.version), /changed on disk/);
+    await assert.rejects(validateSettings(target, '{"inputDir":"../outside"}'), /workspace/);
+    await assert.rejects(validateSettings(target, '{"inputDir":"icons","react":{"componentPath":"bad.ts"}}'), /tsx/);
+    await assert.rejects(validateSettings(target, '{"inputDir":"icons","unknown":true}'), /Unknown/);
+    await assert.rejects(validateSettings(target, '{}'), /input folder/);
+    await assert.rejects(saveSettings({ ...target, check: () => { throw new Error('dirty'); } }, contents, next.version), /dirty/);
+    assert.equal(await readFile(target.path, 'utf8'), contents);
+});
+
+test('linked parents are rejected even for new destinations', async t => {
+    const target = await fixture(t);
+    const alias = join(target.root, 'alias');
+    await symlink(target.input, alias, 'junction');
+    await assert.rejects(checkPath(target.root, join(alias, 'future', 'icon.svg')), /links/);
+});
+
+test('review rejects invalid batches, repeats collision checks and binds approval to settings', async t => {
+    const target = await fixture(t);
+    await assert.rejects(reviewBatch(target, []), /100/);
+    const review = await reviewBatch(target, uploads);
+    assert.deepEqual(review.rows.map(row => { return row.id; }), ['back', 'forward']);
+    const fail = async () => { assert.fail('should not generate'); };
+    await assert.rejects(importBatch(target, uploads.slice(1), review.version, fail), /changed/);
+    await writeFile(join(target.input, 'forward.svg'), 'mine');
+    await assert.rejects(importBatch(target, uploads, review.version, fail), /changed/);
+    await assert.rejects(readFile(join(target.input, 'back.svg')), { code: 'ENOENT' });
+    await writeFile(target.path, '{"inputDir":"icons","name":"changed"}');
+    await assert.rejects(importBatch(target, uploads, review.version, fail), /changed/);
+});
+
+test('failed generation removes only unchanged additions and keeps edits', async t => {
+    const target = await fixture(t);
+    const review = await reviewBatch(target, uploads);
+    const edited = join(target.input, 'back.svg');
+    await assert.rejects(importBatch(target, uploads, review.version, async () => {
+        await writeFile(edited, 'user change');
+        throw new Error('generation failed');
+    }), /Preserved.*back.svg/);
+    assert.equal(await readFile(edited, 'utf8'), 'user change');
+    await assert.rejects(readFile(join(target.input, 'forward.svg')), { code: 'ENOENT' });
+});
+
+test('approved import runs exactly one local command with the selected config', async t => {
+    const target = await fixture(t);
+    const signal = new AbortController().signal;
+    await assert.rejects(generate(target, signal), /Set Up Project/);
+    const dir = join(target.root, 'node_modules', 're-svg-pack');
+    await mkdir(join(dir, 'lib'), { recursive: true });
+    await writeFile(join(dir, 'package.json'), '{"name":"re-svg-pack","version":"1.0.0"}');
+    await writeFile(join(dir, 'lib', 'cli.js'), 'require("node:fs").appendFileSync("runs", JSON.stringify(process.argv.slice(2)))');
+    const { version } = await reviewBatch(target, uploads);
+    await importBatch(target, uploads, version, async current => { await generate(target, signal, current); });
+    assert.deepEqual(JSON.parse(await readFile(join(target.root, 'runs'), 'utf8')), ['--config', target.path]);
+    assert.equal(await readFile(join(target.input, 'back.svg'), 'utf8'), uploads[0].svg);
+});
+
+test('install commands pin the version and local commands report failures and cancellation', async t => {
+    const { root } = await fixture(t);
+    assert.deepEqual(installArgs('npm'), ['install', 're-svg-pack@1.0.0', '--save-exact']);
+    assert.deepEqual(installArgs('pnpm'), ['add', 're-svg-pack@1.0.0', '--exact']);
+    const abort = new AbortController();
+    await assert.rejects(run(root, process.execPath, ['-e', 'process.exit(2)'], abort.signal), /exit code 2/);
+    const pending = run(root, process.execPath, ['-e', 'setInterval(() => {}, 1000)'], abort.signal);
+    abort.abort();
+    await assert.rejects(pending, /interrupted/);
+});

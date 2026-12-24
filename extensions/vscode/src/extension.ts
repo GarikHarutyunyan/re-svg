@@ -2,11 +2,14 @@ import { randomBytes } from 'node:crypto';
 
 import * as vscode from 'vscode';
 
+import { projectAction, selectedFiles, report } from './actions';
+import { setupProject } from './setup';
 import { readLocalGallery } from './read-gallery';
 import { createProjectController, preferredProject } from './project-controller';
 import { inspectProject, workspacePath } from './project-state';
 
 import { galleryVisibility, type IViewState } from '../view-state';
+import type { ITarget } from './project-tools';
 import type { IProject } from './project-controller';
 
 const selectionKey = 'reSvg.selectedConfig';
@@ -61,19 +64,27 @@ export const activate = (context: vscode.ExtensionContext) => {
     const options = { enableScripts: true, localResourceRoots: [media] };
     let panel: vscode.WebviewPanel | undefined;
     let sidebar: vscode.WebviewView | undefined;
-    let active: { key: string; label: string; project: IProject } | undefined;
+    let active: { key: string; label: string; uri: vscode.Uri; project: IProject; folder: vscode.WorkspaceFolder } | undefined;
     let projectId = 0;
+    let epoch = 0;
+    let section: IViewState['section'] = 'gallery';
+    let incoming: IViewState['incoming'];
+    let hasDraft = false;
+    let operation: AbortController | undefined;
+    let reviewed: string | undefined;
     let selection = 0;
     let query = '';
     let notice = 'Finding projects…';
 
     const visibilityOf = (view: vscode.WebviewPanel | vscode.WebviewView) => {
-        return galleryVisibility(view === sidebar, view.visible, !!panel?.visible);
+        return galleryVisibility(view === sidebar, view.visible, !!panel?.visible && section === 'gallery');
     };
 
     const sync = (view: vscode.WebviewPanel | vscode.WebviewView) => {
         const state: IViewState = {
-            projectId, label: active?.label, query, notice,
+            projectId, label: active?.label, query, notice, epoch, section, hasDraft,
+            isBusy: !!operation, isTrusted: vscode.workspace.isTrusted,
+            incoming: view === panel ? incoming : undefined,
             ...visibilityOf(view)
         };
         void view.webview.postMessage({ type: 'state', state });
@@ -86,6 +97,77 @@ export const activate = (context: vscode.ExtensionContext) => {
         if (panel) {
             sync(panel);
         }
+    };
+
+    const ensureReady = () => {
+        if (operation || hasDraft) {
+            throw new Error('Finish the operation or save or reload your configuration first.');
+        }
+    };
+
+    const perform = async <T>(work: (signal: AbortSignal) => Promise<T>) => {
+        if (operation) {
+            throw new Error('A project operation is already running.');
+        }
+        const task = new AbortController();
+        operation = task;
+        update();
+        try {
+            return await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Re Svg', cancellable: true },
+                async (_, token) => {
+                    const listener = token.onCancellationRequested(() => { task.abort(); });
+                    try {
+                        return await work(task.signal);
+                    } finally {
+                        listener.dispose();
+                    }
+                });
+        } finally {
+            operation = undefined;
+            update();
+        }
+    };
+
+    const action = async (request: Record<string, unknown>, isEditor: boolean) => {
+        const selected = active;
+        if (!selected) {
+            throw new Error('Select a project first.');
+        }
+        const target: ITarget = {
+            root: selected.folder.uri.fsPath, path: selected.uri.fsPath,
+            check: () => {
+                if (!vscode.workspace.isTrusted || selected !== active ||
+                    vscode.workspace.getWorkspaceFolder(selected.uri)?.uri.toString() !== selected.folder.uri.toString()) {
+                    throw new Error('Select a trusted local project.');
+                }
+                if (vscode.workspace.textDocuments.some(doc => { return doc.isDirty && doc.uri.toString() === selected.key; })) {
+                    throw new Error('Save the open configuration file first.');
+                }
+            }
+        };
+        const { type } = request;
+        if (type === 'review' || type === 'directory' || type === 'config') {
+            const result = await projectAction(target, request, new AbortController().signal);
+            if (type === 'review' && result && typeof result === 'object' && 'rows' in result && selected === active) {
+                reviewed = result.rows.some(row => { return row.error; }) ? undefined : result.version;
+            }
+            return result;
+        }
+        if (hasDraft && !(isEditor && type === 'save')) {
+            throw new Error('Save or reload the configuration draft first.');
+        }
+        if (type === 'import' && (!reviewed || request.version !== reviewed)) {
+            throw new Error('Review these SVGs again before importing.');
+        }
+        const result = await perform(async signal => {
+            const check = () => { signal.throwIfAborted(); target.check(); };
+            return projectAction({ ...target, check }, request, signal);
+        });
+        reviewed = undefined;
+        controller.select(active?.project);
+        epoch++;
+        update();
+        return result;
     };
 
     const connect = (view: vscode.WebviewPanel | vscode.WebviewView) => {
@@ -102,22 +184,46 @@ export const activate = (context: vscode.ExtensionContext) => {
                 return;
             }
 
-            if (request.projectId !== projectId || !view.visible) {
+            if (request.projectId !== projectId || (!view.visible && request.type !== 'draft')) {
                 return;
             }
 
-            if (request.type === 'select' || request.type === 'open') {
-                await choose(request.type);
+            const type = request.type;
+            if (type === 'draft' && view === panel) {
+                hasDraft = request.isDirty === true;
+                update();
+                return;
+            }
+            if (type === 'received' && view === panel) {
+                incoming = undefined;
+                return;
+            }
+            if (type === 'setup' || type === 'add' || type === 'select' || type === 'open' || type === 'settings') {
+                await report(async () => {
+                    ensureReady();
+                    if (type === 'setup') {
+                        await setup();
+                    } else if (type === 'add') {
+                        await add();
+                    } else if (type === 'select' || !active) {
+                        await choose(type === 'select' ? 'select' : 'open');
+                    } else {
+                        section = type === 'settings' ? 'settings' : 'gallery';
+                        showEditor();
+                    }
+                });
                 return;
             }
 
             const canBrowse = () => { return isCurrent() && visibilityOf(view).canBrowse; };
-            if (!active || !canBrowse()) {
+            if (!active) {
                 return;
             }
 
             if (request.type === 'query' && typeof request.query === 'string') {
-                query = request.query;
+                if (canBrowse()) {
+                    query = request.query;
+                }
                 return;
             }
 
@@ -128,7 +234,14 @@ export const activate = (context: vscode.ExtensionContext) => {
             const selected = active;
             let response: { result?: unknown; error?: string };
             try {
-                response = { result: await controller.request(selected.project, request, canBrowse) };
+                if (type === 'snapshot' || type === 'load' || type === 'copy') {
+                    if (!canBrowse()) {
+                        return;
+                    }
+                    response = { result: await controller.request(selected.project, request, canBrowse) };
+                } else {
+                    response = { result: await action(request, view === panel) };
+                }
             } catch (error) {
                 response = { error: error instanceof Error ? error.message : String(error) };
             }
@@ -144,6 +257,9 @@ export const activate = (context: vscode.ExtensionContext) => {
             visibility.dispose();
             if (panel === view) {
                 panel = undefined;
+                hasDraft = false;
+                incoming = undefined;
+                section = 'gallery';
             }
             if (sidebar === view) {
                 sidebar = undefined;
@@ -166,13 +282,16 @@ export const activate = (context: vscode.ExtensionContext) => {
         if (panel) {
             panel.reveal();
         } else {
-            panel = vscode.window.createWebviewPanel('reSvg.gallery', 'Re Svg', vscode.window.activeTextEditor?.viewColumn ?? vscode.ViewColumn.One, options);
+            panel = vscode.window.createWebviewPanel('reSvg.gallery', 'Re Svg', vscode.window.activeTextEditor?.viewColumn ?? vscode.ViewColumn.One, { ...options, retainContextWhenHidden: true });
             connect(panel);
         }
         update();
     };
 
     const choose = async (action: 'open' | 'select' | 'discover') => {
+        if (action !== 'discover') {
+            ensureReady();
+        }
         const attempt = ++selection;
         const configs = await vscode.workspace.findFiles('**/re-svg.config.json', '**/{node_modules,.git}/**');
         if (attempt !== selection) {
@@ -223,7 +342,7 @@ export const activate = (context: vscode.ExtensionContext) => {
             return;
         }
 
-        if (!project || !isAvailable) {
+        if (!folder || !project || !isAvailable) {
             notice = 'Select an available re-svg.config.json inside this workspace.';
             update();
             if (action !== 'discover') {
@@ -240,22 +359,91 @@ export const activate = (context: vscode.ExtensionContext) => {
         }
 
         if (active?.key !== choice.key) {
-            active = { ...choice, project };
+            ensureReady();
+            active = { ...choice, project, folder };
+            section = 'gallery';
+            incoming = undefined;
+            reviewed = undefined;
             controller.select(project);
             projectId++;
             query = '';
         }
 
         if (action === 'open' || (!panel?.visible && !sidebar?.visible && action === 'select')) {
+            section = 'gallery';
             showEditor();
         } else {
             update();
         }
     };
 
+    const add = async (files?: readonly vscode.Uri[]) => {
+        ensureReady();
+        if (!vscode.workspace.isTrusted) {
+            throw new Error('Trust this workspace before adding icons.');
+        }
+        if (!active) {
+            await choose('open');
+        }
+        const selected = active;
+        if (!selected) {
+            return;
+        }
+        const batch = await selectedFiles(files);
+        if (batch && selected === active) {
+            ensureReady();
+            incoming = batch;
+            section = 'gallery';
+            showEditor();
+        }
+    };
+
+    const setup = async () => {
+        ensureReady();
+        const result = await perform(async signal => {
+            const check = () => {
+                signal.throwIfAborted();
+                if (!vscode.workspace.isTrusted) {
+                    throw new Error('Trust this workspace before setup.');
+                }
+            };
+            check();
+            return setupProject(signal, check);
+        });
+        if (result) {
+            await context.workspaceState.update(selectionKey, result.uri.toString());
+            active = undefined;
+            controller.select();
+            await choose('open');
+            if (!result.hasIcons && active) {
+                await add();
+            }
+        }
+    };
+
     context.subscriptions.push(
-        vscode.commands.registerCommand('reSvg.openGallery', () => { return choose('open'); }),
-        vscode.commands.registerCommand('reSvg.selectProject', () => { return choose('select'); }),
+        vscode.workspace.onDidGrantWorkspaceTrust(update),
+        vscode.workspace.onDidChangeWorkspaceFolders(() => {
+            operation?.abort();
+            if (!hasDraft && !operation) {
+                void report(() => { return choose('discover'); });
+            }
+        }),
+        vscode.commands.registerCommand('reSvg.setup', () => { return report(setup); }),
+        vscode.commands.registerCommand('reSvg.generate', () => { return report(async () => {
+            if (!active) {
+                await choose('open');
+            }
+            if (active) {
+                await action({ type: 'generate' }, false);
+            }
+        }); }),
+        vscode.commands.registerCommand('reSvg.addIcons', (file?: vscode.Uri, files?: vscode.Uri[]) => {
+            const selection = files?.length ? files : file && [file];
+            return report(() => { return add(selection); });
+        }),
+        vscode.commands.registerCommand('reSvg.openGallery', () => { return report(async () => { await choose('open'); }); }),
+        vscode.commands.registerCommand('reSvg.selectProject', () => { return report(async () => { await choose('select'); }); }),
         vscode.window.registerWebviewViewProvider('reSvg.galleryView', {
             resolveWebviewView: async view => {
                 sidebar = view;
@@ -268,6 +456,7 @@ export const activate = (context: vscode.ExtensionContext) => {
         }),
         { dispose: () => {
             selection++;
+            operation?.abort();
             panel?.dispose();
             sidebar = undefined;
             controller.select();

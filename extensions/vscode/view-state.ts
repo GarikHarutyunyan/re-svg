@@ -1,5 +1,13 @@
+import type { IUpload } from '../../src/gallery/server/upload-review';
+
 export interface IViewState {
     projectId: number;
+    epoch: number;
+    isTrusted: boolean;
+    isBusy: boolean;
+    hasDraft: boolean;
+    section: 'gallery' | 'settings';
+    incoming?: IUpload[];
     label?: string;
     query: string;
     notice: string;

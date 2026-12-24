@@ -8,7 +8,8 @@ import { digest } from '../../generator/generated-assets';
 import { replaceFile } from '../../filesystem/atomic-file';
 import { resolveReactPaths } from '../../react/react-files';
 import { buildGallery, type GalleryConfig } from './gallery-build';
-import { importUploads, reviewUploads, type IUpload } from './gallery-import';
+import { importUploads } from './gallery-import';
+import { reviewUploads, validUploads } from './upload-review';
 import { getMappingWarning } from '../../generator/font-state';
 import { generationDefaults, resolveGenerationConfig } from '../../config/generation-config';
 import { configFilename, parseProjectConfig, readProjectConfig, type IProjectConfig } from '../../config/project-config';
@@ -50,14 +51,6 @@ async function readJson(request: IncomingMessage, limit: number): Promise<unknow
     } catch {
         return undefined;
     }
-}
-
-function validUploads(input: unknown): input is IUpload[] {
-    return Array.isArray(input) && input.length > 0 && input.length <= 100 &&
-        input.every(item => {
-            return typeof item?.original === 'string' && item.original.length <= 255 &&
-                typeof item.name === 'string' && item.name.length <= 255 && typeof item.svg === 'string';
-        }) && input.reduce((size, item) => { return size + Buffer.byteLength(item.svg); }, 0) <= 4 * 1024 * 1024;
 }
 
 async function galleryConfig(saved: IProjectConfig | undefined, filename: string): Promise<GalleryConfig> {

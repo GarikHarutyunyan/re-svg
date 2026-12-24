@@ -1,7 +1,14 @@
 # Re Svg
 
-Find icons in your project's generated font and copy the exact name or React
-snippet you need. The gallery reads existing assets and leaves project files unchanged.
+Browse your project's icons and copy names or React snippets without leaving your code. In a trusted workspace, you can also set up a project, edit settings, import SVGs and regenerate the icon font.
+
+## Start a project
+
+Select **Re Svg** in the Activity Bar and choose **Set Up Project**. Choose an app in the workspace, then select React TypeScript, React JavaScript or font only. Review the folders and proposed changes. The extension asks before installing `re-svg-pack@1.0.0` and preserves existing configuration and React wrappers.
+
+Setup generates icons from existing SVGs. If the source folder is empty, select files for review. You can cancel and use **Add SVGs** later.
+
+![Sidebar with copy preferences and the compact gallery](assets/sidebar.png)
 
 ![Seven generated icons in the VS Code gallery with JSX copy confirmation](assets/gallery.png)
 
@@ -20,7 +27,7 @@ Use **Select Project** to switch projects. Changing the active file keeps the sa
 
 ## Copy formats
 
-The project setting `gallery.copyOnClick` controls what goes on the clipboard.
+Changing **Copy on click** in the sidebar immediately saves `gallery.copyOnClick` in the selected project's `re-svg.config.json`. Use **Settings** for advanced changes. Save or reload any draft before switching projects. If another editor changed the file, reload it before trying again.
 
 | Setting | Example for the check icon |
 | --- | --- |
@@ -31,12 +38,13 @@ The project setting `gallery.copyOnClick` controls what goes on the clipboard.
 React snippets use the project's configured component name. If the required
 React exports are unavailable, the gallery copies the ID.
 
-## Refresh after generation
+## Add and regenerate icons
 
-Run your project's usual icon generation command outside VS Code's gallery.
-Choose **Refresh** to reload the icons and keep your filter. If a font is missing
-or stale, regenerate the assets and retry. The gallery checks the font against
-the saved metadata before displaying it.
+Choose **Add SVGs**, drop files onto the gallery, or use **Re Svg: Add SVGs** in Explorer. Review the destination, filenames and icon IDs. Rename or remove conflicts before choosing **Import SVGs**. Each batch supports up to 100 files and 4 MB.
+
+Import runs the project's generator once. If generation fails, the extension removes unchanged files added by this import and reports any files it preserved. If generation succeeded but the gallery failed to load, use **Refresh** to retry without importing again.
+
+Use **Generate Icons** after editing source SVGs or generation settings. **Refresh** only reads previously generated assets and keeps the current search.
 
 ## Compatibility
 
@@ -45,9 +53,8 @@ the saved metadata before displaying it.
 | Editor | VS Code desktop 1.95 or later |
 | Tested assets | [re-svg-pack 1.0.0](https://www.npmjs.com/package/re-svg-pack/v/1.0.0) |
 | Workspace | Local folders, with config and generated assets inside the workspace |
-| Node.js | No external Node.js installation required for browsing |
+| Node.js | Node.js 22 or later for generation. Browsing works without Node.js. |
 
-The preview never runs project scripts, installs packages or starts a server.
-Use the project CLI for setup, generation and changes to your icon set.
+Restricted Mode supports browsing and copying only. Generation runs the local package in your trusted workspace. Setup supports npm, pnpm, Yarn and Bun with a local `node_modules` installation. Projects using React presets also need React and a compatible bundler.
 
 [Report a problem](https://github.com/GarikHarutyunyan/re-svg/issues)
