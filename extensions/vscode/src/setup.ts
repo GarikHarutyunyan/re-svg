@@ -6,10 +6,9 @@ import * as vscode from 'vscode';
 import { readFileIfPresent } from '../../../src/generator/generated-assets';
 import { install, installArgs, managers, generate, type Manager } from './commands';
 import { hasSvg, localPackage } from './project-state';
-import { checkPath, validateSettings, type ITarget } from './project-tools';
+import { checkPath, prepareManifest, validateSettings, type ITarget } from './project-tools';
 
-const managerFor = async (app: string) => {
-    const manifest = await readFileIfPresent(join(app, 'package.json'));
+const managerFor = async (app: string, manifest: Buffer | undefined) => {
     const declared = manifest && JSON.parse(manifest.toString()).packageManager?.split('@')[0];
     const locks: Record<Manager, string[]> = {
         npm: ['package-lock.json', 'npm-shrinkwrap.json'], yarn: ['yarn.lock'],
@@ -68,32 +67,23 @@ export const setupProject = async (signal: AbortSignal, check: () => void) => {
     const root = folder.uri.fsPath;
     const app = uri.fsPath;
     const path = join(app, 're-svg.config.json');
+    const manifestPath = join(app, 'package.json');
     const target: ITarget = { root, path, check: () => {
         check();
         if (vscode.workspace.getWorkspaceFolder(uri)?.uri.toString() !== folder.uri.toString() ||
-            vscode.workspace.textDocuments.some(doc => { return doc.isDirty && [path, join(app, 'package.json')].includes(doc.uri.fsPath); })) {
+            vscode.workspace.textDocuments.some(doc => { return doc.isDirty && [path, manifestPath].includes(doc.uri.fsPath); })) {
             throw new Error('Check the workspace and save pending project edits before setup.');
         }
     } };
     target.check();
     await checkPath(root, path);
-    await checkPath(root, join(app, 'package.json'));
+    await checkPath(root, manifestPath);
     const existing = await readFileIfPresent(path);
     const contents = existing?.toString() ?? await starter();
     if (!contents) {
         return;
     }
-    const settings = await validateSettings(target, contents);
-    for (const directory of [settings.inputDir, settings.outputDir]) {
-        const entry = await stat(directory).catch((error: NodeJS.ErrnoException) => {
-            if (error.code !== 'ENOENT') {
-                throw error;
-            }
-        });
-        if (entry && !entry.isDirectory()) {
-            throw new Error('A file already occupies the folder path ' + directory);
-        }
-    }
+    const settings = await validateSettings(target, contents, true);
     const dependency = await localPackage(root, app);
     const details = [app, (existing ? 'Keep ' : 'Create ') + 're-svg.config.json', 'Sources: ' + settings.inputDir,
         'Generate in: ' + settings.outputDir];
@@ -102,16 +92,21 @@ export const setupProject = async (signal: AbortSignal, check: () => void) => {
         details.push((wrapper ? 'Keep existing ' : 'Create ') + relative(app, settings.reactComponent));
     }
 
+    const manifest = await readFileIfPresent(manifestPath);
     let manager: Manager | undefined;
     if (dependency.status !== 'compatible') {
-        manager = await managerFor(app);
+        manager = await managerFor(app, manifest);
         if (!manager) {
             return;
         }
-        details.push('Update package.json and the lockfile using:', [manager, ...installArgs(manager)].join(' '));
+        details.push(manifest ? 'Update ' + manifestPath : 'Create a private package manifest at ' + manifestPath,
+            'Install the dependency and update the lockfile using:', [manager, ...installArgs(manager)].join(' '));
     }
     details.push('Run local icon-gen --config re-svg.config.json when SVGs are available.');
-    const approve = manager ? 'Install and Set Up' : 'Set Up';
+    let approve = 'Set Up';
+    if (manager) {
+        approve = manifest ? 'Install and Set Up' : 'Create package.json and Install';
+    }
     const choice = await vscode.window.showInformationMessage('Set up Re Svg?', { modal: true, detail: details.join('\n') }, approve);
     if (choice !== approve) {
         return;
@@ -119,15 +114,16 @@ export const setupProject = async (signal: AbortSignal, check: () => void) => {
 
     const verify = async () => {
         await checkPath(root, path);
-        await checkPath(root, join(app, 'package.json'));
+        await checkPath(root, manifestPath);
         if ((await readFileIfPresent(path))?.toString() !== existing?.toString()) {
             throw new Error('Configuration changed. Restart setup.');
         }
-        await validateSettings(target, contents);
+        await validateSettings(target, contents, true);
         target.check();
     };
     await verify();
     if (manager) {
+        await prepareManifest(target, manifest);
         await install(app, manager, signal);
         if ((await localPackage(root, app)).status !== 'compatible') {
             throw new Error('Check the installation. The local package must resolve to re-svg-pack 1.0.0.');

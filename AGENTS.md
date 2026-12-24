@@ -2,6 +2,10 @@
 
 Read [CODE_GUIDELINES.md](CODE_GUIDELINES.md) before changing code. Apply its unit-test requirements when adding or changing utilities.
 
+## Code clarity
+
+- Use descriptive names and straightforward control flow first. Comment every part whose purpose or behavior is still unclear at first glance. Explain the reason, constraint or edge case beside the relevant code. Skip comments that only repeat what clear names and code already say.
+
 ## Before implementation
 
 - During planning and before writing code, evaluate whether the proposed change is necessary, even if it is already in `ROADMAP.md`. Challenge items whose value no longer justifies the work.

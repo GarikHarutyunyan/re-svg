@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import { readdirSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
 import { generate, installArgs, run } from '../extensions/vscode/src/commands';
-import { checkPath, importBatch, loadSettings, reviewBatch, saveSettings, validateSettings } from '../extensions/vscode/src/project-tools';
+import { checkPath, importBatch, loadSettings, prepareManifest, reviewBatch, saveSettings, validateSettings } from '../extensions/vscode/src/project-tools';
 
 const fixture = async (t: TestContext) => {
     const root = await mkdtemp(join(tmpdir(), 're svg tools '));
@@ -91,4 +92,69 @@ test('install commands pin the version and local commands report failures and ca
     const pending = run(root, process.execPath, ['-e', 'setInterval(() => {}, 1000)'], abort.signal);
     abort.abort();
     await assert.rejects(pending, /interrupted/);
+});
+
+test('installation creates a private local manifest only after approval and keeps the parent intact', async t => {
+    const parent = await fixture(t);
+    const app = join(parent.root, 'child');
+    await mkdir(app);
+    const target = { ...parent, path: join(app, 're-svg.config.json') };
+    const manifest = join(app, 'package.json');
+    const parentManifest = join(parent.root, 'package.json');
+    await writeFile(parentManifest, '{"name":"parent"}');
+    await assert.rejects(prepareManifest({ ...target, check: () => { throw new Error('cancelled'); } }, undefined), /cancelled/);
+    await assert.rejects(readFile(manifest), { code: 'ENOENT' });
+    await prepareManifest(target, undefined);
+    const original = await readFile(manifest);
+    assert.deepEqual(JSON.parse(original.toString()), { private: true });
+    await prepareManifest(target, original);
+    await writeFile(manifest, '{"name":"edited"}');
+    await assert.rejects(prepareManifest(target, original), /manifest changed/);
+    await assert.rejects(prepareManifest(target, undefined), /manifest changed/);
+    assert.equal(await readFile(manifest, 'utf8'), '{"name":"edited"}');
+    assert.equal(await readFile(parentManifest, 'utf8'), '{"name":"parent"}');
+});
+
+test('settings and setup reject regular files as folders but setup can create missing source folders', async t => {
+    const target = await fixture(t);
+    const original = await loadSettings(target);
+    await writeFile(join(target.root, 'file'), 'keep');
+    for (const contents of ['{"inputDir":"file"}', '{"inputDir":"icons","outputDir":"file"}']) {
+        await assert.rejects(saveSettings(target, contents, original.version), /occupies the folder/);
+        await assert.rejects(validateSettings(target, contents, true), /occupies the folder/);
+    }
+    const missing = '{"inputDir":"new","outputDir":"generated"}';
+    await assert.rejects(saveSettings(target, missing, original.version), /does not exist/);
+    assert.equal((await validateSettings(target, missing, true)).inputDir, join(target.root, 'new'));
+    assert.equal((await loadSettings(target)).version, original.version);
+});
+
+test('an external edit just before publication is restored instead of being overwritten', async t => {
+    const target = await fixture(t);
+    const original = await loadSettings(target);
+    const external = '{"inputDir":"icons","name":"external"}';
+    // Inject the edit after the staged file was written and the previous digest checked.
+    target.check = () => {
+        if (readdirSync(target.root).some(name => { return name.endsWith('.tmp'); })) {
+            writeFileSync(target.path, external);
+        }
+    };
+    await assert.rejects(saveSettings(target, original.contents, original.version), /changed on disk/);
+    assert.equal(await readFile(target.path, 'utf8'), external);
+    assert.deepEqual(readdirSync(target.root).sort(), ['icons', 're-svg.config.json']);
+});
+
+test('a competing save during publication wins and the displaced original is retained', async t => {
+    const target = await fixture(t);
+    const original = await loadSettings(target);
+    target.check = () => {
+        if (readdirSync(target.root).some(name => { return name.endsWith('.original'); })) {
+            writeFileSync(target.path, 'other save', { flag: 'wx' });
+        }
+    };
+    await assert.rejects(saveSettings(target, original.contents, original.version), /Original saved at/);
+    assert.equal(await readFile(target.path, 'utf8'), 'other save');
+    const backup = readdirSync(target.root).find(name => { return name.endsWith('.original'); });
+    assert.ok(backup);
+    assert.equal(await readFile(join(target.root, backup), 'utf8'), original.contents);
 });

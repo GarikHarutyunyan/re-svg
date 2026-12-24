@@ -20,7 +20,7 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
 
     const picker = useRef<HTMLInputElement>(null);
 
-    const { uploads, review, warning, isDragging, isBusy, error, select, drop, confirm,
+    const { uploads, review, warning, isDragging, isBusy, error, select, drop, confirm, reviewAgain,
         handleDragOver, handleDragLeave, handleRename, handleRemove, handleCancel } = useUploads(host, refresh, setFeedback);
 
     if (!data) {
@@ -59,6 +59,6 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
       {fontWarning && <p role="alert" className={styles.FormError}>{fontWarning}</p>}
       <input ref={picker} type="file" accept=".svg,image/svg+xml" multiple hidden onChange={handleFileChange}/>
       <IconGrid icons={icons} onAdd={handleAdd} onCopy={copy} codepoints={state.codepoints} family={family}/>
-      <UploadDialog uploads={uploads} review={review} warning={warning} isBusy={isBusy} error={error} onRename={handleRename} onRemove={handleRemove} onCancel={handleCancel} onConfirm={confirm}/>
+      <UploadDialog uploads={uploads} review={review} warning={warning} isBusy={isBusy} error={error} onRename={handleRename} onRemove={handleRemove} onCancel={handleCancel} onReviewAgain={reviewAgain} onConfirm={confirm}/>
     </section>);
 };

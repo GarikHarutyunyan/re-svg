@@ -130,8 +130,11 @@ export const useUploads = (host: IGalleryHost, refresh: () => void, setFeedback:
 
     const handleRemove = (index: number) => { return update(uploads.filter((_, i) => { return i !== index; })); };
 
+    // A fresh batch reference restarts review without submitting or losing edited names.
+    const reviewAgain = () => { update([...uploads]); };
+
     const handleCancel = () => { return update([]); };
 
-    return { uploads, review, warning, isDragging, isBusy, error, select, drop, update, confirm,
+    return { uploads, review, warning, isDragging, isBusy, error, select, drop, update, confirm, reviewAgain,
         handleDragOver, handleDragLeave, handleRename, handleRemove, handleCancel };
 };

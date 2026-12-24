@@ -6,6 +6,8 @@ Browse your project's icons and copy names or React snippets without leaving you
 
 Select **Re Svg** in the Activity Bar and choose **Set Up Project**. Choose an app in the workspace, then select React TypeScript, React JavaScript or font only. Review the folders and proposed changes. The extension asks before installing `re-svg-pack@1.0.0` and preserves existing configuration and React wrappers.
 
+If installation is needed and the selected folder has no `package.json`, setup asks before creating a private one there. Cancel to leave the folder unchanged.
+
 Setup generates icons from existing SVGs. If the source folder is empty, select files for review. You can cancel and use **Add SVGs** later.
 
 ![Sidebar with copy preferences and the compact gallery](assets/sidebar.png)
@@ -42,7 +44,7 @@ React exports are unavailable, the gallery copies the ID.
 
 Choose **Add SVGs**, drop files onto the gallery, or use **Re Svg: Add SVGs** in Explorer. Review the destination, filenames and icon IDs. Rename or remove conflicts before choosing **Import SVGs**. Each batch supports up to 100 files and 4 MB.
 
-Import runs the project's generator once. If generation fails, the extension removes unchanged files added by this import and reports any files it preserved. If generation succeeded but the gallery failed to load, use **Refresh** to retry without importing again.
+Import runs the project's generator once. If generation fails, the extension removes unchanged files added by this import and reports any files it preserved. Use **Review again** after correcting a problem to recheck the same batch before approving it. If generation succeeded but the gallery failed to load, use **Refresh** to retry without importing again.
 
 Use **Generate Icons** after editing source SVGs or generation settings. **Refresh** only reads previously generated assets and keeps the current search.
 

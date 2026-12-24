@@ -129,6 +129,6 @@ export const ProjectView = ({ state, bridge, send }: IProjectViewProps) => {
       {isSettings && <ConfigEditor host={host} onDirtyChange={notify}/>}
       {showGallery && <ReadOnlyGallery key={epoch} host={host} initialQuery={query} onSearch={search} isCompact={isSidebar}/>}
       <UploadDialog uploads={tools.uploads} review={tools.review} warning={tools.warning} isBusy={tools.isBusy} error={tools.error}
-          onRename={tools.handleRename} onRemove={tools.handleRemove} onCancel={tools.handleCancel} onConfirm={tools.confirm}/>
+          onRename={tools.handleRename} onRemove={tools.handleRemove} onCancel={tools.handleCancel} onReviewAgain={tools.reviewAgain} onConfirm={tools.confirm}/>
     </main>;
 };

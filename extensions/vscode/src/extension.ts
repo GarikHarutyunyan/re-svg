@@ -71,6 +71,7 @@ export const activate = (context: vscode.ExtensionContext) => {
     let incoming: IViewState['incoming'];
     let hasDraft = false;
     let operation: AbortController | undefined;
+    // A webview must receive a successful review for this project before it can import.
     let reviewed: string | undefined;
     let selection = 0;
     let query = '';
@@ -164,6 +165,7 @@ export const activate = (context: vscode.ExtensionContext) => {
             return projectAction({ ...target, check }, request, signal);
         });
         reviewed = undefined;
+        // Invalidate the old clipboard snapshot before either view can request the new gallery.
         controller.select(active?.project);
         epoch++;
         update();
