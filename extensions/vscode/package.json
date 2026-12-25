@@ -3,7 +3,7 @@
   "publisher": "garikharutyunyan",
   "icon": "assets/icon-curve.png",
   "displayName": "Re Svg",
-  "description": "Browse generated Re Svg icons, search by ID and copy names, constants or JSX from a local project.",
+  "description": "Set up Re Svg, import SVGs, generate icons, and copy names or React components from the sidebar.",
   "repository": {
     "type": "git",
     "url": "https://github.com/GarikHarutyunyan/re-svg.git",
@@ -15,13 +15,14 @@
   "files": [
     "dist/extension.cjs",
     "assets/icon-curve.png",
+    "assets/activity.svg",
     "media/gallery.js",
     "media/gallery.css",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
   ],
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "engines": {
@@ -43,10 +44,32 @@
     }
   },
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "reSvg", "title": "Re Svg", "icon": "assets/activity.svg" }
+      ]
+    },
+    "views": {
+      "reSvg": [
+        { "type": "webview", "id": "reSvg.galleryView", "name": "Icons" }
+      ]
+    },
+    "menus": {
+      "explorer/context": [
+        { "command": "reSvg.addIcons", "when": "resourceExtname == .svg && isWorkspaceTrusted" }
+      ]
+    },
     "commands": [
+      { "command": "reSvg.setup", "title": "Re Svg: Set Up Project" },
+      { "command": "reSvg.generate", "title": "Re Svg: Generate Icons" },
+      { "command": "reSvg.addIcons", "title": "Re Svg: Add SVGs" },
       {
         "command": "reSvg.openGallery",
         "title": "Re Svg: Open Icon Gallery"
+      },
+      {
+        "command": "reSvg.selectProject",
+        "title": "Re Svg: Select Project"
       }
     ]
   },

@@ -5,3 +5,8 @@ button, input { font: inherit; color: inherit; padding: .5rem; border: 1px solid
 button { cursor: pointer; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: 2px; }
 button:hover { background: var(--vscode-list-hoverBackground); }
+
+body.ReSvgSidebar { background: var(--vscode-sideBar-background); color: var(--vscode-sideBar-foreground, var(--vscode-foreground)); }
+input { color: var(--vscode-input-foreground); }
+button:disabled { opacity: .55; cursor: default; }
+select:focus-visible { outline: 2px solid var(--vscode-focusBorder); }

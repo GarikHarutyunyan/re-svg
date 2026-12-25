@@ -1,0 +1,23 @@
+.Editor, .Sidebar { overflow-wrap: anywhere; }
+.Editor header, .Sidebar header { border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder)); padding: 1rem; }
+.Project { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.Project span { flex: 1 1 10rem; min-width: 0; }
+.Sidebar { padding: 0 .8rem .8rem; }
+.Sidebar header { padding: .75rem 0; }
+.Sidebar button, .Sidebar input { padding: .35rem .55rem; }
+.Sidebar .Open { width: 100%; margin-top: .65rem; background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+.Sidebar .Open:hover { background: var(--vscode-button-hoverBackground); }
+.Editor > p { margin-inline: 1rem; }
+.Actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
+.Copy { display: grid; gap: .35rem; margin-top: .75rem; }
+.Copy select { min-width: 0; }
+.Editor > section { padding: 1rem; }
+.Editor fieldset input, .Editor fieldset select, .Copy select, .Editor dialog, .Sidebar dialog {
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font: inherit;
+  padding: .45rem;
+  border: 1px solid var(--vscode-input-border, var(--vscode-contrastBorder, transparent));
+}
+.Editor section p { color: var(--vscode-foreground); }
+.Editor [role=alert], .Sidebar [role=alert] { color: var(--vscode-errorForeground); }

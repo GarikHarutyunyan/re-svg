@@ -1,9 +1,11 @@
-import type { IReadOnlyGalleryHost } from '../../../src/gallery/gallery-host';
+import { StaleCopyError } from '../../../src/gallery/gallery-copy';
+
+import type { IGalleryHost } from '../../../src/gallery/gallery-host';
 import type { IGalleryData } from '../../../src/gallery/GalleryApp/GalleryApp.types';
 
 type Finish = (error?: Error, value?: unknown) => void;
 
-export const createGalleryBridge = (postMessage: (message: unknown) => void) => {
+export const createGalleryBridge = (postMessage: (message: object) => void) => {
     const pending = new Map<string, Finish>();
     const receive = (response: unknown) => {
         if (!response || typeof response !== 'object') {
@@ -19,10 +21,15 @@ export const createGalleryBridge = (postMessage: (message: unknown) => void) => 
         const finish = pending.get(message.id);
         finish?.(message.error ? new Error(String(message.error)) : undefined, message.result);
     };
-    const send = (request: { type: 'load' } | { type: 'copy'; iconId: string; revision: number }, signal?: AbortSignal): Promise<unknown> => {
+    const send = <T = unknown>(request: { type: string; [key: string]: unknown }, signal?: AbortSignal): Promise<T> => {
         return new Promise((resolve, reject) => {
             const id = crypto.randomUUID();
-            const timer = setTimeout(() => { finish(new Error('Gallery request timed out. Retry.')); }, 15000);
+            // Never offer a retry while a generator may still be publishing files.
+            const canRunGenerator = request.type === 'generate' || request.type === 'import';
+            const timeout = request.type === 'directory' ? 180000 : 15000;
+            const timer = canRunGenerator ? undefined : setTimeout(() => {
+                finish(new Error('Gallery request timed out. Retry.'));
+            }, timeout);
             const cancel = () => { finish(new DOMException('Aborted', 'AbortError')); };
             const finish: Finish = (error, value) => {
                 clearTimeout(timer);
@@ -32,7 +39,7 @@ export const createGalleryBridge = (postMessage: (message: unknown) => void) => 
                 if (error) {
                     reject(error);
                 } else {
-                    resolve(value);
+                    resolve(value as T);
                 }
             };
 
@@ -52,8 +59,19 @@ export const createGalleryBridge = (postMessage: (message: unknown) => void) => 
             }
         });
     };
-    const host: IReadOnlyGalleryHost = {
-        loadGallery: async signal => { return await send({ type: 'load' }, signal) as IGalleryData; },
+    let isInitial = true;
+    const host: IGalleryHost = {
+        loadConfig: signal => { return send({ type: 'config' }, signal); },
+        saveConfig: (contents, version) => { return send({ type: 'save', contents, version }); },
+        pickDirectory: () => { return send({ type: 'directory' }); },
+        reviewUploads: (uploads, signal) => { return send({ type: 'review', uploads }, signal); },
+        importIcons: (uploads, version) => { return send({ type: 'import', uploads, version }); },
+        loadGallery: async signal => {
+            // Reuse the current revision on handoff. Refresh and Retry always read from disk.
+            const type = isInitial ? 'snapshot' : 'load';
+            isInitial = false;
+            return await send({ type }, signal) as IGalleryData;
+        },
         copyIcon: async (iconId, data) => {
             // The currently rendered preview can lag behind the latest load while its font decodes.
             if (!('revision' in data) || typeof data.revision !== 'number') {
@@ -61,6 +79,10 @@ export const createGalleryBridge = (postMessage: (message: unknown) => void) => 
             }
 
             const text = await send({ type: 'copy', iconId, revision: data.revision });
+
+            if (text && typeof text === 'object' && 'code' in text && text.code === 'stale-copy') {
+                throw new StaleCopyError();
+            }
 
             if (typeof text !== 'string') {
                 throw new Error('Missing clipboard confirmation.');
@@ -70,5 +92,6 @@ export const createGalleryBridge = (postMessage: (message: unknown) => void) => 
         }
     };
 
-    return { host, receive };
+    const generate = () => { return send<void>({ type: 'generate' }); };
+    return { host, receive, generate };
 };

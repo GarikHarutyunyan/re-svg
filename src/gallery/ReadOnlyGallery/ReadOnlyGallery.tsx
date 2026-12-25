@@ -8,14 +8,23 @@ import type { IReadOnlyGalleryHost } from '../gallery-host';
 
 import styles from './ReadOnlyGallery.module.css';
 
-interface IReadOnlyGalleryProps { host: IReadOnlyGalleryHost; }
+interface IReadOnlyGalleryProps {
+    host: IReadOnlyGalleryHost;
+    initialQuery: string;
+    onSearch: (query: string) => void;
+    isCompact: boolean;
+}
 
-export const ReadOnlyGallery = ({ host }: IReadOnlyGalleryProps) => {
+export const ReadOnlyGallery = ({ host, initialQuery, onSearch, isCompact }: IReadOnlyGalleryProps) => {
     const { data, family, icons: ids, copy, feedback, error, refresh } = useGallery(host);
-    const [query, setQuery] = useState('');
+    const [query, setQuery] = useState(initialQuery);
 
-    const handleSearch = (event: ChangeEvent<HTMLInputElement>) => { setQuery(event.currentTarget.value); };
-    const handleClear = () => { setQuery(''); };
+    const search = (value: string) => {
+        setQuery(value);
+        onSearch(value);
+    };
+    const handleSearch = (event: ChangeEvent<HTMLInputElement>) => { search(event.currentTarget.value); };
+    const handleClear = () => { search(''); };
 
     if (!data) {
         const message = error || 'Loading gallery…';
@@ -28,7 +37,9 @@ export const ReadOnlyGallery = ({ host }: IReadOnlyGalleryProps) => {
     const hasNoResults = icons.length === 0;
     const hasQuery = query.length > 0;
 
-    return <section className={styles.Gallery} aria-label="Generated icons">
+    const className = isCompact ? styles.Compact : styles.Gallery;
+
+    return <section className={className} aria-label="Generated icons">
         <div className={styles.Toolbar}>
             <label>Search icon IDs <input type="search" value={query} onChange={handleSearch}/></label>
             {hasQuery && <button onClick={handleClear}>Clear search</button>}
@@ -39,6 +50,6 @@ export const ReadOnlyGallery = ({ host }: IReadOnlyGalleryProps) => {
         {error && <p role="alert">{error}</p>}
         {data.fontWarning && <p role="alert">{data.fontWarning}</p>}
         {hasNoResults && <p>No matching icons. Clear search or generate assets with the project CLI.</p>}
-        <IconGrid icons={icons} onCopy={copy} codepoints={data.state.codepoints} family={family}/>
+        <IconGrid isCompact={isCompact} icons={icons} onCopy={copy} codepoints={data.state.codepoints} family={family}/>
     </section>;
 };

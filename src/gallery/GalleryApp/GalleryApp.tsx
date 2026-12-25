@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useRef, type ChangeEvent } from 'react';
 
 import { IconGrid } from '../IconGrid/IconGrid';
 import { UploadDialog } from '../UploadDialog/UploadDialog';
@@ -7,7 +7,7 @@ import { UploadDialog } from '../UploadDialog/UploadDialog';
 import { useGallery } from './useGallery';
 
 import type { IGalleryHost } from '../gallery-host';
-import type { IUpload, IUploadReview } from '../server/gallery-import';
+import { useUploads } from './useUploads';
 
 import styles from './GalleryApp.module.css';
 
@@ -20,114 +20,8 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
 
     const picker = useRef<HTMLInputElement>(null);
 
-    const [version, setVersion] = useState('');
-    const [uploads, setUploads] = useState<IUpload[]>([]);
-    const [review, setReview] = useState<IUploadReview[]>([]);
-    const [warning, setWarning] = useState('');
-    const [isDragging, setIsDragging] = useState(false);
-    const [isBusy, setIsBusy] = useState(false);
-    const [error, setError] = useState('');
-
-    useEffect(() => {
-        if (!uploads.length) {
-            return;
-        }
-
-        const abort = new AbortController();
-        const timer = setTimeout(() => {
-            host.reviewUploads(uploads, abort.signal)
-                .then(result => {
-                    if (!abort.signal.aborted) {
-                        setWarning(result.warning ?? '');
-                        setVersion(result.version ?? '');
-                        setReview(result.version ? result.rows ?? [] : []);
-                    }
-                })
-                .catch(reason => {
-                    if (!abort.signal.aborted) {
-                        setError(String(reason.message ?? reason));
-                    }
-                });
-        }, 150);
-
-        return () => {
-            clearTimeout(timer);
-            abort.abort();
-        };
-    }, [uploads, host]);
-
-    const select = async (files: FileList) => {
-        if (!files.length || isBusy) {
-            return;
-        }
-
-        setError('');
-        setVersion('');
-        setReview([]);
-        setWarning('');
-        try {
-            if (files.length > 100 || Array.from(files).reduce((size, file) => { return size + file.size; }, 0) > 4 * 1024 * 1024) {
-                throw new Error('Choose up to 100 files totaling 4 MB per batch.');
-            }
-
-            setUploads(await Promise.all(Array.from(files, async (file) => {
-                return ({
-                    original: file.name,
-                    name: file.name.replace(/\.svg$/i, ''),
-                    svg: await file.text()
-                });
-            })));
-        }
-        catch (reason) {
-            setFeedback(reason instanceof Error ? reason.message : String(reason));
-        }
-    };
-
-    const drop = (event: DragEvent<HTMLElement>) => {
-        if (!event.dataTransfer.types.includes('Files')) {
-            return;
-        }
-
-        event.preventDefault();
-        setIsDragging(false);
-
-        if (!uploads.length) {
-            void select(event.dataTransfer.files);
-        }
-    };
-
-    const update = (next: IUpload[]) => {
-        setError('');
-        setVersion('');
-        setReview([]);
-        setWarning('');
-        setUploads(next);
-    };
-
-    const confirm = async () => {
-        setIsBusy(true);
-        setError('');
-        try {
-            const result = await host.importIcons(uploads, version);
-
-            if (result.imported) {
-                update([]);
-                setFeedback('');
-                refresh();
-            }
-            else {
-                setReview(result.rows ?? []);
-            }
-        }
-        catch (reason) {
-            setReview([]);
-            setVersion('');
-            setError(reason instanceof Error ? reason.message : String(reason));
-        }
-        finally {
-            setIsBusy(false);
-        }
-    };
+    const { uploads, review, warning, isDragging, isBusy, error, select, drop, confirm, reviewAgain,
+        handleDragOver, handleDragLeave, handleRename, handleRemove, handleCancel } = useUploads(host, refresh, setFeedback);
 
     if (!data) {
         const isLoading = !loadError;
@@ -140,19 +34,6 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
 
     const { state, fontWarning } = data;
 
-    const handleDragOver = (event: DragEvent<HTMLElement>) => {
-        if (!uploads.length && event.dataTransfer.types.includes('Files')) {
-            event.preventDefault();
-            setIsDragging(true);
-        }
-    };
-
-    const handleDragLeave = (event: DragEvent<HTMLElement>) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-            setIsDragging(false);
-        }
-    };
-
     const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
         const selected = event.currentTarget.files;
 
@@ -164,12 +45,6 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
     };
 
     const handleAdd = () => { return picker.current?.click(); };
-
-    const handleRename = (index: number, name: string) => { return update(uploads.map((item, i) => { return i === index ? { ...item, name } : item; })); };
-
-    const handleRemove = (index: number) => { return update(uploads.filter((_, i) => { return i !== index; })); };
-
-    const handleCancel = () => { return update([]); };
 
     const iconCount = icons.length + ' ' + (icons.length === 1 ? 'icon' : 'icons');
     const summary = feedback || iconCount;
@@ -184,6 +59,6 @@ export const GalleryApp = ({ host }: IGalleryProps) => {
       {fontWarning && <p role="alert" className={styles.FormError}>{fontWarning}</p>}
       <input ref={picker} type="file" accept=".svg,image/svg+xml" multiple hidden onChange={handleFileChange}/>
       <IconGrid icons={icons} onAdd={handleAdd} onCopy={copy} codepoints={state.codepoints} family={family}/>
-      <UploadDialog uploads={uploads} review={review} warning={warning} isBusy={isBusy} error={error} onRename={handleRename} onRemove={handleRemove} onCancel={handleCancel} onConfirm={confirm}/>
+      <UploadDialog uploads={uploads} review={review} warning={warning} isBusy={isBusy} error={error} onRename={handleRename} onRemove={handleRemove} onCancel={handleCancel} onReviewAgain={reviewAgain} onConfirm={confirm}/>
     </section>);
 };

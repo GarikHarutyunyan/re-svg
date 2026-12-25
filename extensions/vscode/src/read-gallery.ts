@@ -1,8 +1,6 @@
-import { readFile, realpath } from 'node:fs/promises';
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { readFile } from 'node:fs/promises';
 
-import { generationDefaults, resolveGenerationConfig } from '../../../src/config/generation-config';
-import { parseProjectConfig } from '../../../src/config/project-config';
+import { workspacePath, readConfig } from './project-state';
 import { fontPaths } from '../../../src/generator/font-state';
 import { buildGallerySnapshot } from '../../../src/gallery/server/gallery-snapshot';
 
@@ -23,21 +21,10 @@ const isValidBatch = (value: unknown): value is number => {
 
 /** Desktop prototype: read verified bytes, never execute the selected project's code. */
 export const readLocalGallery = async (workspaceRoot: string, configPath: string): Promise<IGalleryData> => {
-    const root = await realpath(workspaceRoot);
     const readInside = async (path: string) => {
-        const canonical = await realpath(path);
-        const fromRoot = relative(root, canonical);
-
-        if (isAbsolute(fromRoot) || fromRoot === '..' || fromRoot.startsWith('..' + sep)) {
-            throw new Error('Gallery resources must stay inside the selected workspace, including symlinks.');
-        }
-
-        return readFile(canonical);
+        return readFile(await workspacePath(workspaceRoot, path));
     };
-
-    const config = parseProjectConfig((await readInside(configPath)).toString('utf8'), configPath);
-    const outputDir = config.outputDir ?? resolve(dirname(configPath), generationDefaults.outputDir);
-    const resolved = resolveGenerationConfig({ ...config, inputDir: config.inputDir ?? dirname(configPath), outputDir });
+    const { config, resolved } = await readConfig(workspaceRoot, configPath);
     const state: unknown = JSON.parse((await readInside(fontPaths(resolved).galleryPath)).toString('utf8'));
 
     if (!isRecord(state) || !isRecord(state.codepoints) || !isRecord(state.batches) ||

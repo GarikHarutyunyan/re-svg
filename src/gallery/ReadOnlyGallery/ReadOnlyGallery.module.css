@@ -1,3 +1,9 @@
 .Gallery { padding: 1rem; }
 .Toolbar { display: flex; align-items: end; gap: .5rem; flex-wrap: wrap; }
 .Toolbar label { display: flex; flex-direction: column; gap: .25rem; }
+.Compact { padding-block: .8rem; }
+.Compact .Toolbar { gap: .35rem; }
+.Compact .Toolbar label { width: 100%; min-width: 0; }
+.Compact .Toolbar input { min-width: 0; }
+.Compact p { margin-block: .6rem; overflow-wrap: anywhere; }
+.Compact p:empty { margin: 0; }
