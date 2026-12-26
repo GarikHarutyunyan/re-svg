@@ -1,5 +1,7 @@
 # Code guidelines
 
+These conventions govern Re Svg source. Standalone SVG-to-React components follow [conversion defaults and consumer settings](docs/ARCHITECTURE.md). Repository declaration style, interface names, exports, folder layout and formatting apply only to repository code. Retain existing font wrapper generation behavior.
+
 This is a living document for Re Svg. Add project-wide coding decisions here so contributors and coding assistants can apply them consistently.
 
 ## TypeScript
@@ -21,7 +23,7 @@ const canSubmit = ({ disabled: isDisabled }: IOptions) => {
 ## React
 
 - Define React components, hooks, and named functions in React source with `const` and arrow syntax. Use `export const` for named exports.
-- Use the same declaration style in generated React components.
+- Preserve the existing declaration style in generated font wrappers. For standalone components use the consumer’s componentDeclaration setting or the approved conversion default.
 - Define JSX event handlers outside the returned JSX and pass them by reference, for example `onClick={handleClick}`.
 
 ```tsx
@@ -160,9 +162,13 @@ if (isReady) {
 refresh();
 ```
 
+## Shared operations
+
+Keep policy in the package and translate inputs and diagnostics in each adapter. Prefer ordinary typed functions. Extract a boundary when two callers need the same behavior. Review stale state, cancellation, retry and partial failure before exposing writes. Cover the failure that motivated each fix. Use the [verification matrix](docs/TESTING.md) to select integration checks.
+
 ## Verification
 
-Run `npm test` for type checking, the package build and unit tests. Review the style and React conventions above when reviewing the diff.
+Use the [verification levels](docs/TESTING.md) for task checks and the mandatory PR checks below. Review the style and React conventions above when reviewing the diff.
 
 ## Before opening or updating a pull request
 
@@ -172,7 +178,7 @@ Run `npm test` for type checking, the package build and unit tests. Review the s
 
 ## Unit tests
 
-- Playground-only code under `playground/` is verified manually. Run `npm run playground:prepare`, exercise startup, gallery imports, font rendering, persistence, reset and shutdown, and verify package contents. Record the results in the PR. Keep the detailed checklist in the local `ROADMAP.md`.
+- Playground-only code under `playground/` is verified manually. Run `npm run playground:prepare`, exercise startup, gallery imports, font rendering, persistence, reset and shutdown, and verify package contents. Record the results in the PR. Keep the detailed checklist in the [archived playground checklist](docs/archive/History.md#manual-playground-checklist--dev1dev3).
 - Every other utility function added or changed, including shared code used by the playground, must have unit tests in the same PR. Cover its normal behavior, relevant edge cases, and any error paths it handles.
 - Test internal helpers through their observable behavior when they are part of a larger utility. Keep implementation details private where possible.
 - Use Node's built-in test runner and assertions. Place tests under test/ and keep fixtures isolated from the source checkout.
