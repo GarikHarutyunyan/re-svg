@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -104,7 +104,7 @@ test('setup inspects config, nearest package and SVG sources before generation',
     const lib = join(root, 'node_modules', 're-svg-pack', 'lib');
     await mkdir(lib);
     await writeFile(join(lib, 'cli.js'), '');
-    assert.equal(await requireGenerator(root, app), join(lib, 'cli.js'));
+    assert.equal(await requireGenerator(root, app), await realpath(join(lib, 'cli.js')));
     await mkdir(join(app, 'icons', 'nested'), { recursive: true });
     assert.deepEqual(await inspect(), { hasConfig: true, dependency: 'compatible', source: 'empty', hasMetadata: false });
     await install(app, '0.9.0');
