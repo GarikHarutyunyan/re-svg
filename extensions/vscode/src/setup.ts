@@ -54,9 +54,10 @@ const starter = async () => {
     return JSON.stringify({ inputDir, outputDir, react }, null, 2) + '\n';
 };
 
-export const setupProject = async (signal: AbortSignal, check: () => void) => {
-    const folders = await vscode.window.showOpenDialog({ title: 'Select an app inside this workspace', canSelectFiles: false, canSelectFolders: true, canSelectMany: false });
-    const uri = folders?.[0];
+export const setupProject = async (signal: AbortSignal, check: () => void, selectedApp?: vscode.Uri) => {
+    const uri = selectedApp ?? (await vscode.window.showOpenDialog({
+        title: 'Select an app inside this workspace', canSelectFiles: false, canSelectFolders: true, canSelectMany: false
+    }))?.[0];
     if (!uri) {
         return;
     }

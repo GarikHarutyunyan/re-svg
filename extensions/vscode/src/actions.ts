@@ -2,6 +2,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, relative } from 'node:path';
 import * as vscode from 'vscode';
 
+import { requireGenerator } from './project-state';
 import { generate } from './commands';
 import { checkPath, importBatch, loadSettings, reviewBatch, saveSettings, type ITarget } from './project-tools';
 
@@ -50,14 +51,19 @@ export const projectAction = async (target: ITarget, message: Record<string, unk
         case 'review':
             return reviewBatch(target, uploads);
         case 'generate':
-            return generate(target, signal);
+            return generate(target, signal, typeof version === 'string' ? version : undefined);
         case 'save':
             if (typeof contents === 'string' && typeof version === 'string') {
+                await requireGenerator(target.root, dirname(target.path));
+                target.check();
                 return saveSettings(target, contents, version);
             }
             break;
         case 'import':
             if (typeof version === 'string') {
+                // Check before creating any source files. Generation checks again before execution.
+                await requireGenerator(target.root, dirname(target.path));
+                target.check();
                 return importBatch(target, uploads, version, async current => { await generate(target, signal, current); });
             }
     }

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 
-import { localPackage, workspacePath } from './project-state';
+import { requireGenerator } from './project-state';
 import { loadSettings, validateSettings, type ITarget } from './project-tools';
 
 export const managers = ['npm', 'pnpm', 'yarn', 'bun'] as const;
@@ -75,11 +75,7 @@ export const generate = async (target: ITarget, signal: AbortSignal, version?: s
     const cwd = dirname(target.path);
     const file = await loadSettings(target, version);
     await validateSettings(target, file.contents);
-    const pkg = await localPackage(target.root, cwd);
-    if (pkg.status !== 'compatible') {
-        throw new Error('Run Set Up Project to install re-svg-pack@1.0.0.');
-    }
-    const cli = await workspacePath(target.root, pkg.cli);
+    const cli = await requireGenerator(target.root, cwd);
     const node = executable('node');
     const major = await run(cwd, node, ['-p', 'process.versions.node.split(".")[0]'], signal);
     if (!(Number(major) >= 22)) {

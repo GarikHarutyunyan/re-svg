@@ -22,6 +22,19 @@ const uploads = ['back', 'forward'].map(name => {
     return { name, original: name + '.svg', svg: '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h5v5z"/></svg>' };
 });
 
+test('offer regeneration only for effective generation changes after saving settings', async t => {
+    const target = await fixture(t);
+    const original = await loadSettings(target);
+    const copy = await saveSettings(target, '{"inputDir":"./icons","outputDir":"out","gallery":{"copyOnClick":"component"}}', original.version);
+    assert.equal(copy.generationChanged, false);
+    const defaults = await saveSettings(target, '{"inputDir":"icons","outputDir":"./out","fontTypes":["woff2"]}', copy.version);
+    assert.equal(defaults.generationChanged, false);
+    const fonts = await saveSettings(target, '{"inputDir":"icons","outputDir":"out","fontTypes":["ttf"]}', defaults.version);
+    assert.equal(fonts.generationChanged, true);
+    const output = await saveSettings(target, '{"inputDir":"icons","outputDir":"other","fontTypes":["ttf"]}', fonts.version);
+    assert.equal(output.generationChanged, true);
+});
+
 test('settings reject stale versions, invalid paths, dirty targets and invalid fields', async t => {
     const target = await fixture(t);
     const file = await loadSettings(target);
@@ -48,6 +61,7 @@ test('review rejects invalid batches, repeats collision checks and binds approva
     const target = await fixture(t);
     await assert.rejects(reviewBatch(target, []), /100/);
     const review = await reviewBatch(target, uploads);
+    assert.equal(review.destination, target.input);
     assert.deepEqual(review.rows.map(row => { return row.id; }), ['back', 'forward']);
     const fail = async () => { assert.fail('should not generate'); };
     await assert.rejects(importBatch(target, uploads.slice(1), review.version, fail), /changed/);
@@ -73,7 +87,7 @@ test('failed generation removes only unchanged additions and keeps edits', async
 test('approved import runs exactly one local command with the selected config', async t => {
     const target = await fixture(t);
     const signal = new AbortController().signal;
-    await assert.rejects(generate(target, signal), /Set Up Project/);
+    await assert.rejects(generate(target, signal), /re-svg-pack is missing\. Install re-svg-pack@1\.0\.0/);
     const dir = join(target.root, 'node_modules', 're-svg-pack');
     await mkdir(join(dir, 'lib'), { recursive: true });
     await writeFile(join(dir, 'package.json'), '{"name":"re-svg-pack","version":"1.0.0"}');

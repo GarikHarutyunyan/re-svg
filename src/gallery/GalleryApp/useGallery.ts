@@ -26,7 +26,9 @@ export const orderedIconIds = ({ codepoints, batches }: IGalleryData['state']) =
     });
 };
 
-export const createCopyFeedback = (show: (message: string) => void) => {
+type CopyConfirmation = { id: string; sequence: number };
+
+export const createCopyFeedback = (show: (message: string, confirmation?: CopyConfirmation) => void) => {
     let sequence = 0;
     let hasCopyFeedback = false;
     const setFeedback = (message: string) => {
@@ -44,15 +46,17 @@ export const createCopyFeedback = (show: (message: string) => void) => {
     const copy = async (host: IReadOnlyGalleryHost, id: string, data: IGalleryData) => {
         const current = ++sequence;
         let message: string;
+        let confirmation: CopyConfirmation | undefined;
         try {
             message = `Copied ${await host.copyIcon(id, data)}`;
+            confirmation = { id, sequence: current };
         } catch (error) {
             message = error instanceof StaleCopyError ? error.message : `Could not copy ${id}`;
         }
 
         if (current === sequence) {
             hasCopyFeedback = true;
-            show(message);
+            show(message, confirmation);
         }
     };
 
@@ -63,8 +67,10 @@ export const useGallery = (host: IReadOnlyGalleryHost) => {
     const [preview, setPreview] = useState<{ data: IGalleryData; face?: FontFace }>();
     const [request, setRequest] = useState(0);
     const [error, setError] = useState('');
-    const [feedback, showFeedback] = useState('');
-    const [copyFeedback] = useState(() => { return createCopyFeedback(showFeedback); });
+    const [{ feedback, confirmation }, showFeedback] = useState<{ feedback: string; confirmation?: CopyConfirmation }>({ feedback: '' });
+    const [copyFeedback] = useState(() => {
+        return createCopyFeedback((feedback, confirmation) => { showFeedback({ feedback, confirmation }); });
+    });
     const data = preview?.data;
     const icons = useMemo(() => { return data ? orderedIconIds(data.state) : []; }, [data]);
 
@@ -104,5 +110,5 @@ export const useGallery = (host: IReadOnlyGalleryHost) => {
 
     const refresh = () => { setRequest(value => { return value + 1; }); };
 
-    return { data, icons, copy, feedback, setFeedback: copyFeedback.setFeedback, family: preview?.face?.family, error, refresh };
+    return { data, icons, copy, feedback, confirmation, setFeedback: copyFeedback.setFeedback, family: preview?.face?.family, error, refresh };
 };

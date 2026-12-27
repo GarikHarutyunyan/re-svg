@@ -6,7 +6,9 @@ import type { IUpload, IUploadReview } from '../server/upload-review';
 export const useUploads = (host: IGalleryHost, refresh: () => void, setFeedback: (message: string) => void) => {
     const [version, setVersion] = useState('');
     const [uploads, setUploads] = useState<IUpload[]>([]);
-    const [review, setReview] = useState<IUploadReview[]>([]);
+    const [review, setReview] = useState<(IUploadReview | undefined)[]>([]);
+    const [destination, setDestination] = useState('');
+    const isReviewed = !!version;
     const [warning, setWarning] = useState('');
     const [isDragging, setIsDragging] = useState(false);
     const [isBusy, setIsBusy] = useState(false);
@@ -22,6 +24,7 @@ export const useUploads = (host: IGalleryHost, refresh: () => void, setFeedback:
             host.reviewUploads(uploads, abort.signal)
                 .then(result => {
                     if (!abort.signal.aborted) {
+                        setDestination(result.destination ?? '');
                         setWarning(result.warning ?? '');
                         setVersion(result.version ?? '');
                         setReview(result.version ? result.rows ?? [] : []);
@@ -49,6 +52,7 @@ export const useUploads = (host: IGalleryHost, refresh: () => void, setFeedback:
         setVersion('');
         setReview([]);
         setWarning('');
+        setDestination('');
         try {
             if (files.length > 100 || Array.from(files).reduce((size, file) => { return size + file.size; }, 0) > 4 * 1024 * 1024) {
                 throw new Error('Choose up to 100 files totaling 4 MB per batch.');
@@ -80,15 +84,22 @@ export const useUploads = (host: IGalleryHost, refresh: () => void, setFeedback:
         }
     };
 
-    const update = (next: IUpload[]) => {
+    const update = (next: IUpload[], retained?: (IUploadReview | undefined)[]) => {
+        // Keep unaffected rows visible, but only a fresh batch review can authorize import.
         setError('');
         setVersion('');
-        setReview([]);
-        setWarning('');
+        setReview(retained ?? []);
+        if (!retained || !next.length) {
+            setWarning('');
+            setDestination('');
+        }
         setUploads(next);
     };
 
     const confirm = async () => {
+        if (!isReviewed || isBusy) {
+            return;
+        }
         setIsBusy(true);
         setError('');
         try {
@@ -126,15 +137,21 @@ export const useUploads = (host: IGalleryHost, refresh: () => void, setFeedback:
         }
     };
 
-    const handleRename = (index: number, name: string) => { return update(uploads.map((item, i) => { return i === index ? { ...item, name } : item; })); };
+    const handleRename = (index: number, name: string) => {
+        const next = uploads.map((item, i) => { return i === index ? { ...item, name } : item; });
+        update(next, review.map((row, i) => { return i === index ? undefined : row; }));
+    };
 
-    const handleRemove = (index: number) => { return update(uploads.filter((_, i) => { return i !== index; })); };
+    const handleRemove = (index: number) => {
+        const next = uploads.filter((_, i) => { return i !== index; });
+        update(next, review.filter((_, i) => { return i !== index; }));
+    };
 
     // A fresh batch reference restarts review without submitting or losing edited names.
     const reviewAgain = () => { update([...uploads]); };
 
     const handleCancel = () => { return update([]); };
 
-    return { uploads, review, warning, isDragging, isBusy, error, select, drop, update, confirm, reviewAgain,
+    return { uploads, review, isReviewed, destination, warning, isDragging, isBusy, error, select, drop, update, confirm, reviewAgain,
         handleDragOver, handleDragLeave, handleRename, handleRemove, handleCancel };
 };

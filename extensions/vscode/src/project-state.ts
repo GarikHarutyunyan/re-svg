@@ -42,8 +42,11 @@ export const localPackage = async (root: string, folder: string) => {
 
         if (manifest !== undefined) {
             const pkg = JSON.parse(manifest);
-            const status = pkg?.name === 're-svg-pack' && pkg.version === '1.0.0' ? 'compatible' : 'incompatible';
-            return { status, cli: join(dirname(path), 'lib', 'cli.js') } as const;
+            if (pkg?.name !== 're-svg-pack' || pkg.version !== '1.0.0') {
+                return { status: 'incompatible' } as const;
+            }
+            const cli = await optional(() => { return workspacePath(root, join(dirname(path), 'lib', 'cli.js')); });
+            return cli ? { status: 'compatible', cli } as const : { status: 'incomplete' } as const;
         }
 
         if (!relative(root, folder) || dirname(folder) === folder) {
@@ -52,6 +55,17 @@ export const localPackage = async (root: string, folder: string) => {
 
         folder = dirname(folder);
     }
+};
+
+export const requireGenerator = async (root: string, folder: string) => {
+    const pkg = await localPackage(root, folder);
+    if (pkg.status === 'incomplete') {
+        throw new Error('The local generator is missing. Reinstall re-svg-pack@1.0.0 to continue.');
+    }
+    if (pkg.status !== 'compatible') {
+        throw new Error(`Local re-svg-pack is ${pkg.status}. Install re-svg-pack@1.0.0 to continue.`);
+    }
+    return pkg.cli;
 };
 
 export const hasSvg = async (folder: string): Promise<boolean> => {

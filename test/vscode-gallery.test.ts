@@ -21,6 +21,12 @@ test('ID search preserves order, trims whitespace and restores all icons', () =>
     assert.deepEqual(filterIconIds(ids, '   '), ids);
     assert.deepEqual(filterIconIds(ids, 'missing'), []);
     assert.deepEqual(filterIconIds([], 'a'), []);
+    const recent = Array.from({ length: 40 }, (_, index) => { return 'icon-' + index; });
+    assert.deepEqual(filterIconIds(ids, '', true), ids);
+    assert.deepEqual(filterIconIds(recent, ' ', true), recent.slice(0, 35));
+    assert.deepEqual(filterIconIds(recent, 'ICON-39', true), ['icon-39']);
+    assert.deepEqual(filterIconIds(recent, 'icon', true), recent);
+    assert.deepEqual(filterIconIds(recent, ''), recent);
 });
 
 for (const extension of ['jsx', 'tsx']) {

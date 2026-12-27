@@ -6,7 +6,9 @@ import type { IUpload, IUploadReview } from '../server/gallery-import';
 
 interface IUploadDialogProps {
     uploads: readonly IUpload[];
-    review: readonly IUploadReview[];
+    review: readonly (IUploadReview | undefined)[];
+    isReviewed: boolean;
+    destination?: string;
     isBusy: boolean;
     error: string;
     warning: string;
@@ -17,7 +19,7 @@ interface IUploadDialogProps {
     onConfirm: () => void;
 }
 
-export const UploadDialog = ({ uploads, review, isBusy, error, warning, onRename, onRemove, onCancel, onReviewAgain, onConfirm }: IUploadDialogProps) => {
+export const UploadDialog = ({ uploads, review, isReviewed, destination, isBusy, error, warning, onRename, onRemove, onCancel, onReviewAgain, onConfirm }: IUploadDialogProps) => {
     const dialog = useRef<HTMLDialogElement>(null);
 
     const isOpen = uploads.length > 0;
@@ -48,26 +50,29 @@ export const UploadDialog = ({ uploads, review, isBusy, error, warning, onRename
         const inputId = `filename-${index}`;
 
         const key = `${index}:${upload.original}`;
-        const removeLabel = `Remove ${upload.original}`;
+        const removeLabel = `Remove ${upload.original} from this import`;
         const hasError = Boolean(validation?.error);
-        const shouldShowId = !hasError;
+        const shouldShowId = !!validation && !hasError;
+        const isChecking = !validation && !error;
+        const statusId = inputId + '-status';
 
         return (<div className={styles.ImportRow} key={key}>
           <label htmlFor={inputId}>{upload.original}</label>
           <div className={styles.FilenameControl}>
-            <input id={inputId} disabled={isBusy} value={upload.name} data-index={index} onChange={handleRename}/>
+            <input id={inputId} aria-describedby={statusId} aria-invalid={hasError} disabled={isBusy} value={upload.name} data-index={index} onChange={handleRename}/>
             <span>.svg</span>
           </div>
-          <div className={styles.RowStatus}>
+          <div id={statusId} className={styles.RowStatus}>
+            {isChecking && <span>Checking…</span>}
             {hasError && (<span role="alert">{validation?.error}</span>)}{shouldShowId && (<code>{validation?.id}</code>)}
           </div>
-          <button type="button" disabled={isBusy} data-index={index} onClick={handleRemove} aria-label={removeLabel}>
+          <button type="button" disabled={isBusy} data-index={index} onClick={handleRemove} aria-label={removeLabel} title={removeLabel}>
             Remove
           </button>
         </div>);
     });
-    const hasErrors = review.some(row => { return Boolean(row.error); });
-    const isConfirmDisabled = isBusy || !isOpen || review.length !== uploads.length || hasErrors;
+    const hasErrors = review.some(row => { return !row || Boolean(row.error); });
+    const isConfirmDisabled = isBusy || !isReviewed || !isOpen || review.length !== uploads.length || hasErrors;
     const canRetry = !!error && !isBusy;
     const confirmLabel = isBusy ? 'Generating…' : 'Import SVGs';
 
@@ -76,6 +81,7 @@ export const UploadDialog = ({ uploads, review, isBusy, error, warning, onRename
       <div className={styles.ImportRows}>
         {rows}
       </div>
+      {destination && <p className={styles.Destination}>Destination: {destination}</p>}
       {warning && <p role="alert" className={styles.FormError}>{warning}</p>}
       {error && <p role="alert" className={styles.FormError}>{error}</p>}
       <footer>

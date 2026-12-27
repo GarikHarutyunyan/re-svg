@@ -8,6 +8,7 @@ export interface IConfigFile {
     warning?: string;
 }
 export interface IImportResponse {
+    destination?: string;
     version?: string;
     rows?: IUploadReview[];
     imported?: boolean;

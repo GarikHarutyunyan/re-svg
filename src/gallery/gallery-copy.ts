@@ -8,6 +8,11 @@ export class StaleCopyError extends Error {
 
 export const copyModes = ['name', 'constant', 'component'] as const;
 export type GalleryCopyMode = typeof copyModes[number];
+export const copyModeLabels: Record<GalleryCopyMode, string> = {
+    name: 'Icon name',
+    constant: 'IconName reference',
+    component: 'React component'
+};
 export const defaultCopyMode: GalleryCopyMode = 'name';
 
 export const galleryCopyText = (id: string, mode: GalleryCopyMode, iconNamesById?: Readonly<Record<string, string>>, componentName?: string): string => {
