@@ -1,17 +1,51 @@
-.Editor, .Sidebar { overflow-wrap: anywhere; }
-.Editor header, .Sidebar header { border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder)); padding: 1rem; }
+.Editor, .Sidebar { min-height: 100vh; overflow-wrap: anywhere; }
+.Editor { padding-inline: clamp(8px, 2vw, 24px); }
+.Editor header { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1rem; }
+.Editor .Project { flex: 1 1 auto; }
+.Editor .Project span { flex: 0 1 auto; font-weight: 600; }
+.Editor .Actions { margin: 0; }
+.Editor header button { padding: .35em .65em; }
+.Editor header .Settings { display: grid; place-items: center; padding: .35em .5em; }
+.Settings:hover { background: var(--vscode-toolbar-hoverBackground); }
+.Editor dialog, .Sidebar dialog { margin-block: min(5vh, 2rem) auto; max-height: 90dvh; scrollbar-gutter: stable; }
+.DropHint {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: var(--vscode-editorGroup-dropBackground, rgb(50 100 150 / .2));
+  outline: 2px dashed var(--vscode-focusBorder);
+  outline-offset: -4px;
+}
+.DropHint span {
+  padding: .55em .9em;
+  border-radius: .3rem;
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  color: var(--vscode-foreground);
+  border: 1px solid var(--vscode-focusBorder);
+}
+.Editor header, .Sidebar header { border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder)); padding: .75rem 0; }
 .Project { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .Project span { flex: 1 1 10rem; min-width: 0; }
-.Sidebar { padding: 0 .8rem .8rem; }
-.Sidebar header { padding: .75rem 0; }
-.Sidebar button, .Sidebar input { padding: .35rem .55rem; }
-.Sidebar .Open { width: 100%; margin-top: .65rem; background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
-.Sidebar .Open:hover { background: var(--vscode-button-hoverBackground); }
-.Editor > p { margin-inline: 1rem; }
+.Sidebar { padding: 0 8px 8px; }
+.Sidebar > p { margin-block: .45em; }
+.Sidebar .Project { gap: .3em; }
+.Sidebar .Project span { flex-basis: 8em; }
+.Sidebar header { padding: .5em 0; }
+.Sidebar header button, .Sidebar input { padding: .3em .5em; }
+.Copy + small { display: block; margin-top: .25em; color: var(--vscode-descriptionForeground); }
 .Actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
-.Copy { display: grid; gap: .35rem; margin-top: .75rem; }
-.Copy select { min-width: 0; }
-.Editor > section { padding: 1rem; }
+.Install { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+.Install:hover { background: var(--vscode-button-hoverBackground); }
+.Copy { display: grid; gap: .25em; margin-top: .5em; }
+.Copy select { min-width: 0; width: 100%; }
+.Editor > section { padding: .8rem 0; }
+.Editor > section[aria-labelledby="config-heading"] { max-width: 48rem; }
+.Editor fieldset h3 { margin-block: 1.5rem .5rem; border-top: 1px solid var(--vscode-panel-border); padding-top: 1rem; }
+.Editor fieldset input[type=checkbox] { width: auto; padding: 0; }
+.Editor fieldset input::placeholder { color: var(--vscode-input-placeholderForeground); }
 .Editor fieldset input, .Editor fieldset select, .Copy select, .Editor dialog, .Sidebar dialog {
   background: var(--vscode-input-background);
   color: var(--vscode-input-foreground);

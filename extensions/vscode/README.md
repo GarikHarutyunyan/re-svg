@@ -12,24 +12,26 @@ Setup generates icons from existing SVGs. If the source folder is empty, select 
 
 ![Sidebar with copy preferences and the compact gallery](assets/sidebar.png)
 
-![Seven generated icons in the VS Code gallery with JSX copy confirmation](assets/gallery.png)
+![The editor gallery with Add SVGs followed by seven generated icons](assets/gallery.png)
 
 ## Open the gallery
+
+Trusted projects require a local `re-svg-pack@1.0.0` installation. If prompted, use **Install and Set Up** to review changes for the selected app. If you restored dependencies yourself, use **Refresh Icons** to check again.
 
 1. Open the local folder containing `re-svg.config.json` and generated assets.
 2. Select **Re Svg** in the Activity Bar or run **Re Svg: Open Icon Gallery** from the Command Palette.
 3. Choose a project if prompted. VS Code remembers your choice for this workspace.
-4. Search by any part of an icon ID. Click an icon or focus it and press Enter to copy it.
+4. The sidebar shows up to 35 recent icons. Search by any part of an icon ID to find matches across the entire project. Click an icon or focus it and press Enter to copy it.
 
-**Open Full Gallery** keeps your search in a single editor tab. The sidebar grid collapses while that tab is visible, including in split editors. Return to your code to see the grid again.
+Use **Open Icon Gallery** in the sidebar toolbar to open a single editor tab with the same search. The sidebar grid collapses while that tab is visible, including in split editors. Return to your code to see the grid again.
 
-Use **Select Project** to switch projects. Changing the active file keeps the same project selected.
+Use **Select Project** to choose your first project and **Switch Project** to change it. Changing the active file keeps the same project selected.
 
-![Searching for bo returns bolt and bookmark. Selecting bookmark copies its JSX.](assets/search.png)
+![Searching for bo finds bolt and bookmark. The gallery confirms a copy of bookmark.](assets/search.png)
 
 ## Copy formats
 
-Changing **Copy on click** in the sidebar immediately saves `gallery.copyOnClick` in the selected project's `re-svg.config.json`. Use **Settings** for advanced changes. Save or reload any draft before switching projects. If another editor changed the file, the sidebar reloads the current copy format. Review it before trying again. In advanced settings, use **Reload from disk** to discard your draft and load the current file.
+Changing **Copy on click** in the sidebar immediately saves `gallery.copyOnClick` in the selected project's `re-svg.config.json`. Use the **Project Settings** gear in the sidebar or gallery for advanced changes. Save or reload any draft before switching projects. If another editor changed the file, the sidebar reloads the current copy format. Review it before trying again. In advanced settings, use **Reload from disk** to discard your draft and load the current file.
 
 | Setting | Example for the check icon |
 | --- | --- |
@@ -42,11 +44,11 @@ React exports are unavailable, the gallery copies the ID.
 
 ## Add and regenerate icons
 
-Choose **Add SVGs**, drop files onto the gallery, or use **Re Svg: Add SVGs** in Explorer. Review the destination, filenames and icon IDs. Rename or remove conflicts before choosing **Import SVGs**. Each batch supports up to 100 files and 4 MB.
+Choose the first **Add SVGs** tile in either view, drop files onto the sidebar or editor gallery, or right-click one or more SVG files in the VS Code Explorer and choose **Re Svg: Add SVGs**. Review the destination, filenames and icon IDs. Rename or remove conflicts before choosing **Import SVGs**. Each batch supports up to 100 files and 4 MB.
 
-Import runs the project's generator once. If generation fails, the extension removes unchanged files added by this import and reports any files it preserved. If another save prevents recovery at the original filename, the error gives the path of the preserved recovery file. Use **Review again** after correcting a problem to recheck the same batch before approving it. If generation succeeded but the gallery failed to load, use **Refresh** to retry without importing again.
+Import runs the project's generator once. If generation fails, the extension removes unchanged files added by this import and reports any files it preserved. If another save prevents recovery at the original filename, the error gives the path of the preserved recovery file. Use **Review again** after correcting a problem to recheck the same batch before approving it. If generation succeeded but the gallery failed to load, use **Refresh Icons** to retry without importing again.
 
-Use **Generate Icons** after editing source SVGs or generation settings. Once generation starts, let it finish so it can release its locks. **Refresh** reads the generated assets and sidebar copy preference and keeps your current search.
+Saving changed generation settings offers **Generate Icons**. Dismiss the prompt to generate later. Changing only the copy format skips the prompt. With SVGs present, regenerating after you uncheck a font format updates the generated CSS but leaves the previous font file on disk. Use **Generate Icons** after editing source SVGs externally. Once generation starts, let it finish so it can release its locks. Find **Generate Icons** in the sidebar overflow menu or the gallery header. **Refresh Icons** rereads the generated assets and sidebar copy preference while keeping your search.
 
 ## Compatibility
 

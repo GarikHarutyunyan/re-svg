@@ -1,18 +1,12 @@
 import { useEffect, useState, type ChangeEvent, type MouseEvent } from 'react';
 
-import { copyModes, defaultCopyMode, type GalleryCopyMode } from '../gallery-copy';
+import { copyModeLabels, copyModes, defaultCopyMode, type GalleryCopyMode } from '../gallery-copy';
 import { generationDefaults, supportedFonts } from '../../config/generation-config';
 import { useProjectConfig } from './useProjectConfig';
 
 import type { IGalleryHost } from '../gallery-host';
 
 import styles from './ConfigEditor.module.css';
-
-const copyModeLabels: Record<GalleryCopyMode, string> = {
-    name: 'Raw icon name',
-    constant: 'IconName reference',
-    component: 'React component snippet'
-};
 
 const fields = [
     { key: 'inputDir', label: 'SVG input folder', placeholder: './icons' },
@@ -93,19 +87,29 @@ export const ConfigEditor = ({ host, onDirtyChange }: IConfigEditorProps) => {
     const copyMode = draft.gallery?.copyOnClick ?? defaultCopyMode;
     const statusText = isLoading ? 'Loading config…' : status;
     const saveLabel = isSaving ? 'Saving…' : 'Save changes';
-    const inputs = fields.map(field => {
+    const isExtension = Boolean(host.pickDirectory);
+    const folderTitle = isExtension ? 'Folders' : 'Generation settings';
+    const folderHelp = isExtension
+        ? 'Paths are relative to the config file. The input folder must exist. Generation creates missing output folders.'
+        : 'Paste a folder path. The input folder must exist. Generation creates missing output folders. Relative paths start at the config file. Leave the output folder blank to use the default in the directory where you started the gallery.';
+    const inputs = Object.fromEntries(fields.map(field => {
         const key = field.key;
         const value = ('group' in field ? draft.react?.[field.key] : draft[field.key]) ?? '';
         const isRequired = key === 'inputDir';
         const canBrowse = Boolean(host.pickDirectory) && (isRequired || key === 'outputDir');
         const browseLabel = 'Browse ' + field.label;
 
-        return (<div key={key}>
+        const fieldClass = canBrowse ? styles.Directory : undefined;
+        return [key, <div key={key} className={fieldClass}>
           <label htmlFor={key}>{field.label}</label>
           <input id={key} name={key} value={value} placeholder={field.placeholder} required={isRequired} onChange={handleFieldChange}/>
           {canBrowse && <button type="button" aria-label={browseLabel} data-field={key} onClick={handlePickDirectory}>Browse</button>}
-        </div>);
-    });
+        </div>] as const;
+    }));
+    const isBrowser = !isExtension;
+    const formatHelp = isExtension
+        ? 'Defaults are WOFF2 and CSS. React requires CSS. Regenerate to apply format changes. Files for unchecked formats may remain on disk.'
+        : 'Defaults are WOFF2 and CSS. React requires CSS. Use .tsx for TypeScript or .jsx for JavaScript. Existing React component files keep your edits. Update their imports when changing asset paths.';
     const fontOptions = supportedFonts.map(font => {
         const isChecked = fonts.includes(font);
         const label = font.toUpperCase();
@@ -121,9 +125,16 @@ export const ConfigEditor = ({ host, onDirtyChange }: IConfigEditorProps) => {
       {file && <p className={styles.ConfigPath}><code>{file.path}</code></p>}
       <form onSubmit={save}>
         <fieldset disabled={isDisabled}>
-          <legend>Generation settings</legend>
-          <p className={styles.ConfigHelp}>Paste a folder path. The input folder must exist. Generation creates missing output folders. Relative paths start at the config file. Leave the output folder blank to use the default in the directory where you started the gallery.</p>
-          {inputs}
+          <legend>{folderTitle}</legend>
+          <p className={styles.ConfigHelp}>{folderHelp}</p>
+          {inputs.inputDir}
+          {inputs.outputDir}
+          {isExtension && <h3>Font output</h3>}
+          {inputs.name}
+          {inputs.fontsUrl}
+          {inputs.codepointsFile}
+          {isBrowser && inputs.componentPath}
+          {isBrowser && inputs.componentName}
           <fieldset className={styles.Formats}>
             <legend>Font formats and stylesheet</legend>
             {fontOptions}
@@ -131,11 +142,17 @@ export const ConfigEditor = ({ host, onDirtyChange }: IConfigEditorProps) => {
                 disabled={isReactEnabled} onChange={toggleCss}/> CSS</label>
             <button type="button" onClick={resetFormats}>Use defaults</button>
           </fieldset>
-          <p className={styles.ConfigHelp}>Defaults are WOFF2 and CSS. React requires CSS. Use .tsx for TypeScript or .jsx for JavaScript. Existing React component files keep your edits. Update their imports when changing asset paths.</p>
+          <p className={styles.ConfigHelp}>{formatHelp}</p>
+          {isExtension && <h3>React</h3>}
+          {isExtension && inputs.componentPath}
+          {isExtension && inputs.componentName}
+          {isExtension && <p className={styles.ConfigHelp}>Use .tsx for TypeScript or .jsx for JavaScript. Existing components keep your edits. Update imports when changing asset paths.</p>}
+          {isExtension && <h3>Gallery</h3>}
           <label htmlFor="copy-on-click">Copy on click</label>
           <select id="copy-on-click" name="copyOnClick" value={copyMode} onChange={handleFieldChange}>
             {copyOptions}
           </select>
+          {isExtension && <p className={styles.ConfigHelp}>Choose Save changes to apply this format to the project.</p>}
         </fieldset>
         {file?.warning && <p role="alert" className={styles.FormError}>{file.warning}</p>}
         {error && <p role="alert" className={styles.FormError}>{error}</p>}

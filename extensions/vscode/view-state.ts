@@ -11,6 +11,10 @@ export interface IViewState {
     section: 'gallery' | 'settings';
     incoming?: IUpload[];
     label?: string;
+    configPath?: string;
+    needsSetup: boolean;
+    generatorIssue?: string;
+    hasVisibleSidebar: boolean;
     query: string;
     notice: string;
     isSidebar: boolean;

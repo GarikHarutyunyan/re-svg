@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, renameSync } from 'node:fs';
 import { constants, copyFile, link, lstat, open, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import { generationDefaults, resolveGenerationConfig } from '../../../src/config/generation-config';
 import { parseProjectConfig } from '../../../src/config/project-config';
@@ -57,13 +58,19 @@ export const prepareManifest = async (target: ITarget, approved: Buffer | undefi
     target.check();
 };
 
-export const validateSettings = async ({ root, path }: ITarget, contents: string, canCreateInput = false) => {
+const generationSettings = (path: string, contents: string) => {
     const config = parseProjectConfig(contents, path);
     if (!config.inputDir) {
         throw new Error('Choose an SVG input folder.');
     }
     const outputDir = config.outputDir ?? resolve(dirname(path), generationDefaults.outputDir);
-    const settings = resolveGenerationConfig({ ...config, inputDir: config.inputDir, outputDir });
+
+    return resolveGenerationConfig({ ...config, inputDir: config.inputDir, outputDir });
+};
+
+export const validateSettings = async ({ root, path }: ITarget, contents: string, canCreateInput = false) => {
+    const settings = generationSettings(path, contents);
+    const { outputDir } = settings;
     // Setup creates the source folder after approval. Other operations need it to exist.
     for (const directory of [settings.inputDir, outputDir]) {
         const entry = await checkPath(root, directory);
@@ -141,9 +148,16 @@ export const saveSettings = async (target: ITarget, contents: string, version: s
     }
     const settings = await validateSettings(target, contents);
     const warning = await getMappingWarning(settings);
-    await loadSettings(target, version);
+    const previous = await loadSettings(target, version);
+    let generationChanged = true;
+    try {
+        generationChanged = !isDeepStrictEqual(generationSettings(target.path, previous.contents), settings);
+    } catch {
+        // Saving a repaired config must still work when its old generation settings were invalid.
+    }
     await publishSettings(target, contents, version);
-    return { path: target.path, contents, version: digest(contents), warning };
+
+    return { path: target.path, contents, version: digest(contents), warning, generationChanged };
 };
 
 export const reviewBatch = async (target: ITarget, uploads: unknown) => {
@@ -155,7 +169,7 @@ export const reviewBatch = async (target: ITarget, uploads: unknown) => {
     const rows = await reviewUploads(settings, uploads);
     // Bind approval to the exact names, bytes and destination shown in this review.
     const version = digest(JSON.stringify([file.version, settings.inputDir, uploads]));
-    return { version, rows, warning: 'Destination: ' + settings.inputDir };
+    return { version, rows, destination: settings.inputDir };
 };
 
 interface IAddition {

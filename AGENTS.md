@@ -1,6 +1,12 @@
 # Re Svg contributor instructions
 
-Read [CODE_GUIDELINES.md](CODE_GUIDELINES.md) before changing code. Apply its unit-test requirements when adding or changing utilities.
+Before editing Re Svg source, read only applicable sections of [code guidelines](CODE_GUIDELINES.md).
+
+## Select the task
+
+Start with the requested ID or the next eligible Planned item in the local ignored ROADMAP.md. In other checkouts use [font releases](docs/plans/Font.md), [conversion](docs/plans/Conversion.md) or [JetBrains](docs/plans/JetBrains.md). Plans own dependencies and acceptance. Verify release prerequisites against tags and the target branch.
+
+Read only the relevant release plan section, ticket dependencies, [applicable checks](docs/TESTING.md) and necessary source and tests. Consult only affected [architecture sections](docs/ARCHITECTURE.md) for contract, ownership, trust, shared write or rendering changes. Use archives for historical questions. Apply the branch rules below. Read [release procedures](RELEASING.md) only for tasks involving packaging, release preparation or publication.
 
 ## Code clarity
 
@@ -14,6 +20,14 @@ Read [CODE_GUIDELINES.md](CODE_GUIDELINES.md) before changing code. Apply its un
 - If a simpler approach meets the goal, explain it and recommend it before implementing the original proposal.
 - If implementation appears unnecessary, pause and discuss the recommendation with the user before writing code.
 - When the appropriate solution is clear, proceed without unnecessary confirmation.
+
+## Token-efficient code exploration
+
+- Start with CodeGraph MCP (`codegraph_explore`) to locate symbols and dependencies before searching source files. If the graph is unavailable or incomplete, use targeted file searches.
+- Before changing shared code, check its callers and the functions it calls.
+- Initially follow at most two dependency hops from the target symbol. Expand only when needed to answer a specific question.
+- Read only relevant functions or line ranges. Avoid loading entire directories into context.
+- Keep the graph in sync with source changes. If automatic updates miss a change, refresh the index before relying on the results.
 
 ## During review
 
