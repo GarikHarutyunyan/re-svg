@@ -4,13 +4,21 @@
 .ImportRow { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(9rem, 2fr) auto; align-items: center; gap: .35rem .75rem; }
 .ImportRow label { overflow-wrap: anywhere; }
 .FilenameControl { display: flex; align-items: center; gap: .3rem; }
-.FilenameControl input { min-width: 0; width: 100%; padding: .35rem; border: 1px solid #cbd5df; border-radius: .25rem; }
-.RowStatus { grid-row: 2; grid-column: 2 / -1; min-height: 1.3em; }
+.FilenameControl span { flex: none; white-space: nowrap; }
+.FilenameControl input { min-width: 0; flex: 1; padding: .35rem; border: 1px solid #cbd5df; border-radius: .25rem; }
+.RowStatus { grid-row: 2; grid-column: 2 / -1; min-height: 1lh; overflow-wrap: anywhere; }
+.Destination { color: var(--vscode-descriptionForeground, inherit); overflow-wrap: anywhere; }
 .RowStatus [role=alert], .FormError { color: #a22c33; }
 .ImportDialog footer { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1.5rem; }
 .Confirm { background: #125951; color: #fff; border-color: #125951; }
 @media (max-width: 34rem) {
   .ImportRow { grid-template-columns: minmax(8rem, 1fr) auto; }
   .ImportRow label { grid-column: 1 / -1; }
-  .RowStatus { grid-row: 3; grid-column: 1 / -1; }
+  .RowStatus { min-height: 2lh; grid-row: 3; grid-column: 1 / -1; }
+}
+@media (max-width: 20rem) {
+  .ImportRow { grid-template-columns: minmax(0, 1fr); }
+  .ImportRow button { justify-self: end; padding: .25em .55em; }
+  .RowStatus { grid-row: auto; }
+  .ImportDialog footer { flex-wrap: wrap; }
 }

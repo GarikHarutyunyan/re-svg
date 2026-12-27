@@ -15,6 +15,8 @@
   "files": [
     "dist/extension.cjs",
     "assets/icon-curve.png",
+    "assets/tab-light.svg",
+    "assets/tab-dark.svg",
     "assets/activity.svg",
     "media/gallery.js",
     "media/gallery.css",
@@ -55,21 +57,32 @@
       ]
     },
     "menus": {
+      "view/title": [
+        { "command": "reSvg.openGallery", "when": "view == reSvg.galleryView && reSvg.hasProject", "group": "navigation@1" },
+        { "command": "reSvg.refresh", "when": "view == reSvg.galleryView && reSvg.hasProject", "group": "navigation@2" },
+        { "command": "reSvg.settings", "when": "view == reSvg.galleryView && reSvg.hasProject && isWorkspaceTrusted && !reSvg.needsSetup", "group": "navigation@3" },
+        { "command": "reSvg.generate", "when": "view == reSvg.galleryView && reSvg.hasProject && isWorkspaceTrusted && !reSvg.needsSetup", "group": "project@1" }
+      ],
       "explorer/context": [
-        { "command": "reSvg.addIcons", "when": "resourceExtname == .svg && isWorkspaceTrusted" }
+        { "command": "reSvg.addIcons", "when": "resourceExtname == .svg && isWorkspaceTrusted && !reSvg.needsSetup" }
       ]
     },
     "commands": [
-      { "command": "reSvg.setup", "title": "Re Svg: Set Up Project" },
-      { "command": "reSvg.generate", "title": "Re Svg: Generate Icons" },
-      { "command": "reSvg.addIcons", "title": "Re Svg: Add SVGs" },
+      { "command": "reSvg.refresh", "title": "Re Svg: Refresh Icons", "icon": "$(refresh)", "enablement": "reSvg.hasProject && !reSvg.locked" },
+      { "command": "reSvg.settings", "title": "Re Svg: Project Settings", "icon": "$(settings-gear)", "enablement": "reSvg.hasProject && isWorkspaceTrusted && !reSvg.needsSetup && !reSvg.locked" },
+      { "command": "reSvg.setup", "title": "Re Svg: Set Up Project", "enablement": "isWorkspaceTrusted && !reSvg.locked" },
+      { "command": "reSvg.generate", "title": "Re Svg: Generate Icons", "enablement": "isWorkspaceTrusted && !reSvg.needsSetup && !reSvg.locked" },
+      { "command": "reSvg.addIcons", "title": "Re Svg: Add SVGs", "icon": "$(add)", "enablement": "isWorkspaceTrusted && !reSvg.needsSetup && !reSvg.locked" },
       {
         "command": "reSvg.openGallery",
-        "title": "Re Svg: Open Icon Gallery"
+        "title": "Re Svg: Open Icon Gallery",
+        "icon": "$(preview)",
+        "enablement": "!reSvg.locked"
       },
       {
         "command": "reSvg.selectProject",
-        "title": "Re Svg: Select Project"
+        "title": "Re Svg: Select Project",
+        "enablement": "!reSvg.locked"
       }
     ]
   },

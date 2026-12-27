@@ -136,3 +136,28 @@ test('webview bridge reports timeouts and synchronous transport failures', async
     const failed = createGalleryBridge(() => { throw new Error('transport closed'); });
     await assert.rejects(failed.host.copyIcon('arrow-left', data), /transport closed/);
 });
+
+test('repeated component copies confirm the icon ID separately from the clipboard text', async () => {
+    const written: string[] = [];
+    const confirmations: string[] = [];
+    const snapshot = { ...data, copyMode: 'component' as const, componentName: 'Icon' };
+    const host = {
+        loadGallery: async () => { return snapshot; },
+        copyIcon: async (iconId: string) => {
+            const result = await copyIcon(snapshot, { revision: snapshot.revision, iconId }, {
+                writeText: async text => { written.push(text); }
+            });
+            assert.equal(typeof result, 'string');
+            return String(result);
+        }
+    };
+    const feedback = createCopyFeedback((message, confirmation) => {
+        confirmations.push(confirmation ? confirmation.sequence + '-' + confirmation.id : message);
+    });
+    await feedback.copy(host, 'arrow-left', snapshot);
+    await feedback.copy(host, 'arrow-left', snapshot);
+    await feedback.copy(host, 'missing', snapshot);
+    const snippet = '<Icon iconName={IconName.ArrowLeft} />';
+    assert.deepEqual(written, [snippet, snippet]);
+    assert.deepEqual(confirmations, ['1-arrow-left', '2-arrow-left', 'Could not copy missing']);
+});

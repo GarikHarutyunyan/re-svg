@@ -1,9 +1,12 @@
-.Gallery { padding: 1rem; }
+.Gallery .Toolbar label { width: 100%; min-width: 0; }
+.Gallery .Toolbar input { width: 100%; min-width: 0; padding: .45em .6em; }
+.Gallery .Summary { margin-block: .65em; }
 .Toolbar { display: flex; align-items: end; gap: .5rem; flex-wrap: wrap; }
 .Toolbar label { display: flex; flex-direction: column; gap: .25rem; }
-.Compact { padding-block: .8rem; }
+.Summary { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.Compact { padding-block: .5em; }
 .Compact .Toolbar { gap: .35rem; }
 .Compact .Toolbar label { width: 100%; min-width: 0; }
 .Compact .Toolbar input { min-width: 0; }
-.Compact p { margin-block: .6rem; overflow-wrap: anywhere; }
+.Compact p { margin-block: .5em; overflow-wrap: anywhere; }
 .Compact p:empty { margin: 0; }

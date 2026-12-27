@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 
 import { createProjectController, preferredProject } from '../extensions/vscode/src/project-controller';
 import { galleryVisibility } from '../extensions/vscode/view-state';
-import { inspectProject } from '../extensions/vscode/src/project-state';
+import { inspectProject, requireGenerator } from '../extensions/vscode/src/project-state';
 
 const gallery = {
     font: 'test', state: { codepoints: { check: 0xf100 }, batches: {} },
@@ -97,10 +97,18 @@ test('setup inspects config, nearest package and SVG sources before generation',
         await mkdir(dir, { recursive: true });
         await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 're-svg-pack', version }));
     };
+    await assert.rejects(requireGenerator(root, app), /is missing/);
     await install(root, '1.0.0');
+    assert.equal((await inspect()).dependency, 'incomplete');
+    await assert.rejects(requireGenerator(root, app), /generator is missing/);
+    const lib = join(root, 'node_modules', 're-svg-pack', 'lib');
+    await mkdir(lib);
+    await writeFile(join(lib, 'cli.js'), '');
+    assert.equal(await requireGenerator(root, app), join(lib, 'cli.js'));
     await mkdir(join(app, 'icons', 'nested'), { recursive: true });
     assert.deepEqual(await inspect(), { hasConfig: true, dependency: 'compatible', source: 'empty', hasMetadata: false });
     await install(app, '0.9.0');
+    await assert.rejects(requireGenerator(root, app), /incompatible/);
     await writeFile(join(app, 'icons', 'nested', 'arrow.svg'), '<svg/>');
     assert.deepEqual(await inspect(), { hasConfig: true, dependency: 'incompatible', source: 'populated', hasMetadata: false });
 });
@@ -188,4 +196,30 @@ test('a missing config invalidates a cached handoff until the next verified read
     project.isAvailable = async () => { return true; };
     assert.deepEqual(await copy(revision), { code: 'stale-copy' });
     assert.equal(await copy(await load()), 'check');
+});
+
+test('the Icons toolbar keeps browsing available in restricted mode and gates project edits', async () => {
+    const manifest = JSON.parse(await readFile(resolve(__dirname, '../../../extensions/vscode/package.json'), 'utf8'));
+    const { commands, menus } = manifest.contributes;
+    const primary: string[] = [];
+    for (const item of menus['view/title']) {
+        const command = commands.find((entry: { command: string }) => { return entry.command === item.command; });
+        assert.ok(command.title);
+        assert.match(command.enablement, /!reSvg\.locked/);
+        assert.match(item.when, /view == reSvg\.galleryView && reSvg\.hasProject/);
+        const needsTrust = !['reSvg.refresh', 'reSvg.openGallery'].includes(item.command);
+        assert.equal(item.when.includes('isWorkspaceTrusted'), needsTrust);
+        assert.equal(command.enablement.includes('isWorkspaceTrusted'), needsTrust);
+        const needsPackage = ['reSvg.generate', 'reSvg.settings'].includes(item.command);
+        assert.equal(item.when.includes('!reSvg.needsSetup'), needsPackage);
+        assert.equal(command.enablement.includes('!reSvg.needsSetup'), needsPackage);
+        if (item.group.startsWith('navigation')) {
+            assert.ok(command.icon);
+            primary.push(item.command);
+        }
+    }
+    assert.deepEqual(primary, ['reSvg.openGallery', 'reSvg.refresh', 'reSvg.settings']);
+    const overflow = menus['view/title'].filter((item: { group: string }) => { return !item.group.startsWith('navigation'); });
+    assert.deepEqual(overflow.map((item: { command: string }) => { return item.command; }), ['reSvg.generate']);
+    assert.ok(commands.some((entry: { command: string }) => { return entry.command === 'reSvg.setup'; }));
 });
