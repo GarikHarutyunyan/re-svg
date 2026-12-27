@@ -75,7 +75,8 @@ test('CLI and API share default assets, CSS paths and glyph IDs without creating
     }
   }
 
-  assert.deepEqual(readdirSync(directory).sort(), ['api', 'icons', 'src']);
+  assert.deepEqual(readdirSync(directory).sort(), ['.re-svg', 'api', 'icons', 'src']);
+  assert.deepEqual(readdirSync(join(directory, '.re-svg')), []);
 
   const expanded = join(directory, 'expanded');
   await generateIconFont({

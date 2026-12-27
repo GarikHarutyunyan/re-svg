@@ -1,6 +1,3 @@
-import { promises as fs } from 'fs';
-import { dirname } from 'path';
-
 const firstCodepoint = 0xF101;
 const lastBmpPrivateUse = 0xF8FF;
 const firstSupplementaryPrivateUse = 0xF0000;
@@ -63,27 +60,4 @@ export function assignCodepoints(ids: string[], history: ReadonlyMap<string, num
         active.set(id, codepoint);
     }
     return { active: Object.fromEntries(active), saved };
-}
-
-export async function withCodepointLock<T>(path: string, operation: () => Promise<T>, description = 'Codepoint mapping'): Promise<T> {
-    await fs.mkdir(dirname(path), { recursive: true });
-    const lockPath = `${path}.lock`;
-    const lock = await fs.open(lockPath, 'wx').catch((error: NodeJS.ErrnoException) => {
-        if (error.code === 'EEXIST') {
-            throw new Error(`${description} is locked: ${lockPath}. Wait for the other generation to finish.`);
-        }
-
-        throw error;
-    });
-    try {
-        return await operation();
-    }
-    finally {
-        try {
-            await lock.close();
-        }
-        finally {
-            await fs.unlink(lockPath);
-        }
-    }
 }

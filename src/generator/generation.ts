@@ -1,21 +1,73 @@
-import { stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { access, mkdir, stat } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
-import { assignCodepoints, parseCodepoints, withCodepointLock } from './codepoints';
+import { assignCodepoints, parseCodepoints } from './codepoints';
+import { withFileLock, withProjectWrite, WriteConflict } from '../filesystem/project-write';
 import { discoverIcons } from './font-generator';
 import { fontPaths, nextGalleryState, parseGalleryState, warningForMissingMapping } from './font-state';
 import { checkAssetDestination, digest, parseAssetInventory, readFileIfPresent, serializeInventory, statIfPresent } from './generated-assets';
 import { createReactFiles, renderReactIconData } from '../react/react-files';
-import { supportedFonts } from '../config/generation-config';
+import { resolveGenerationConfig, supportedFonts, type ResolvedGenerationConfig } from '../config/generation-config';
+import { publishFiles, type IFileChange } from '../filesystem/publish-files';
 
-import type { ResolvedGenerationConfig } from '../config/generation-config';
-import type { IFileChange } from '../filesystem/publish-files';
+import type { IIconFontConfig } from '../index';
+
+interface IProjectFile {
+    path: string;
+    contents?: string;
+    starter?: string;
+    requiredWrapper?: string;
+}
+
+export async function generateProject(config: IIconFontConfig, project?: IProjectFile) {
+    const resolved = resolveGenerationConfig(config);
+    const { inputDir, outputDir } = resolved;
+    await access(inputDir).catch(() => {
+        throw new Error(`Input directory does not exist: ${inputDir}`);
+    });
+
+    // CLI prompts run outside the lock. Neither a saved config nor an absent one may change meanwhile.
+    async function checkProject() {
+        if (!project) {
+            return;
+        }
+        if ((await readFileIfPresent(project.path))?.toString('utf8') !== project.contents) {
+            throw new WriteConflict('Configuration changed on disk. Check the settings and retry.');
+        }
+        if (project.requiredWrapper && !(await statIfPresent(project.requiredWrapper))) {
+            throw new Error('A temporary output or font name would create the configured component with different asset imports. Run without the override to create it first, or pass --react-component with a separate path.');
+        }
+    }
+
+    const root = project ? dirname(project.path) : inputDir;
+    await withProjectWrite(root, async () => {
+        await checkProject();
+        await mkdir(outputDir, { recursive: true }).catch(() => {
+            throw new Error(`Cannot create output directory: ${outputDir}`);
+        });
+        try {
+            await withGenerationLocks(resolved, async () => {
+                const changes = await planGeneration(resolved);
+                await checkProject();
+                if (project?.starter !== undefined) {
+                    changes.push({ path: project.path, after: project.starter });
+                }
+                await publishFiles(changes, async () => {});
+            });
+        } catch (error) {
+            if (error instanceof Error && !(error instanceof WriteConflict)) {
+                throw new Error(`Font generation failed: ${error.message}`);
+            }
+            throw error;
+        }
+    });
+}
 
 export async function withGenerationLocks<T>(config: ResolvedGenerationConfig, operation: () => Promise<T>) {
     const { inventoryPath, codepointsFile } = fontPaths(config);
-    return withCodepointLock(inventoryPath, () => {
-        return withCodepointLock(codepointsFile, operation);
-    }, 'Generated assets');
+    return withFileLock(inventoryPath, 'Generated assets', () => {
+        return withFileLock(codepointsFile, 'Codepoint mapping', operation);
+    });
 }
 
 export async function planGeneration(config: ResolvedGenerationConfig, existingIds?: string[]): Promise<IFileChange[]> {

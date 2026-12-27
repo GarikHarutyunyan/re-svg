@@ -58,7 +58,7 @@ test('gallery refresh failure restores every file, releases locks and permits re
         throw new Error('refresh failed');
     }, async () => { return true; }), /refresh failed/);
     assert.deepEqual(await snapshot(), before);
-    assert.deepEqual(await fs.readdir(config.inputDir), ['actions']);
+    assert.deepEqual((await fs.readdir(config.inputDir)).sort(), ['.re-svg', 'actions']);
     const imported = await importUploads(config, batch, async () => { return 'ok'; }, async () => { return true; });
     assert.equal(imported?.result, 'ok');
     await generateIconFont(config);
@@ -117,6 +117,6 @@ test('an interrupted new source write removes only the partial batch', async t =
     const uploads = ['one', 'two'].map(name => { return { original: name + '.svg', name, svg }; });
     await assert.rejects(importUploads(config, uploads, async () => {}, async () => { return true; }), /disk full/);
     mock.mock.restore();
-    assert.deepEqual(await fs.readdir(config.inputDir), ['actions']);
+    assert.deepEqual((await fs.readdir(config.inputDir)).sort(), ['.re-svg', 'actions']);
     assert.deepEqual(await snapshot(), before);
 });
