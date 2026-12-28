@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-export async function replaceFile(path: string, content: string | Buffer): Promise<void> {
+import type { VerifyLock } from './project-write';
+
+export async function replaceFile(path: string, content: string | Buffer, verify?: VerifyLock): Promise<void> {
     const temporaryPath = join(dirname(path), `.re-svg-${randomUUID()}.tmp`);
     const temporary = await fs.open(temporaryPath, 'wx');
     try {
@@ -12,6 +14,7 @@ export async function replaceFile(path: string, content: string | Buffer): Promi
         finally {
             await temporary.close();
         }
+        await verify?.();
         await fs.rename(temporaryPath, path);
     }
     finally {

@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 import { replaceFile } from './atomic-file';
+import type { VerifyLock } from './project-write';
 import { readFileIfPresent, statIfPresent } from '../generator/generated-assets';
 
 export interface IFileChange {
@@ -10,13 +11,14 @@ export interface IFileChange {
     after?: Buffer | string;
 }
 
-async function apply(path: string, before?: Buffer, after?: Buffer) {
+async function apply(path: string, before?: Buffer, after?: Buffer, verify?: VerifyLock) {
     if (before === undefined) {
         if (after === undefined) {
             return;
         }
 
         await fs.mkdir(dirname(path), { recursive: true });
+        await verify?.();
         const file = await fs.open(path, 'wx');
 
         try {
@@ -38,14 +40,15 @@ async function apply(path: string, before?: Buffer, after?: Buffer) {
     }
 
     if (after === undefined) {
+        await verify?.();
         await fs.unlink(path);
     } else {
-        await replaceFile(path, after);
+        await replaceFile(path, after, verify);
     }
 }
 
 // Validate the whole batch first. Reverse only the changes this operation completed.
-export async function publishFiles<T>(changes: IFileChange[], finish: () => Promise<T>): Promise<T> {
+export async function publishFiles<T>(changes: IFileChange[], finish: () => Promise<T>, verify?: VerifyLock): Promise<T> {
     const paths = new Set<string>();
     const writes: Array<{ path: string; before?: Buffer; after?: Buffer }> = [];
 
@@ -73,14 +76,17 @@ export async function publishFiles<T>(changes: IFileChange[], finish: () => Prom
 
     try {
         for (const write of writes) {
-            await apply(write.path, write.before, write.after);
+            await apply(write.path, write.before, write.after, verify);
             completed.push(write);
         }
 
-        return await finish();
+        const result = await finish();
+        await verify?.();
+        return result;
     } catch (error) {
         const failures: unknown[] = [];
 
+        // After losing a lock, undo only files that still match what this batch wrote.
         for (const { path, before, after } of completed.reverse()) {
             try {
                 await apply(path, after, before);

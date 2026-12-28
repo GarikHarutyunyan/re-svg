@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
-import { importUploads } from '../src/gallery/server/gallery-import';
+import { importUploads, type IUpload } from '../src/gallery/server/gallery-import';
 import { resolveGenerationConfig } from '../src/config/generation-config';
 import { generateIconFont } from '../src/index';
 import { publishFiles } from '../src/filesystem/publish-files';
+import { withProjectWrite } from '../src/filesystem/project-write';
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
 
@@ -29,7 +30,10 @@ async function fixture(t: TestContext) {
 
     const snapshot = () => { return Promise.all(files.map(path => { return fs.readFile(path); })); };
 
-    return { config, snapshot, files };
+    const upload = <T>(batch: IUpload[], refresh: () => Promise<T>, isCurrent = async () => true) => {
+        return withProjectWrite(directory, verify => importUploads(config, batch, refresh, isCurrent, verify));
+    };
+    return { config, snapshot, files, upload };
 }
 
 test('a late destination conflict prevents earlier writes and duplicates are rejected', async t => {
@@ -44,22 +48,22 @@ test('a late destination conflict prevents earlier writes and duplicates are rej
 });
 
 test('gallery refresh failure restores every file, releases locks and permits retry', async t => {
-    const { config, snapshot } = await fixture(t);
+    const { config, snapshot, upload } = await fixture(t);
     await fs.writeFile(config.reactComponent!, 'edited wrapper');
     const before = await snapshot();
     const batch = ['one', 'two'].map(name => {
         return { original: name + '.svg', name, svg: svg.replace('24 24', '48 48') };
     });
-    const stale = await importUploads(config, batch, async () => { return 'unexpected'; }, async () => { return false; });
+    const stale = await upload(batch, async () => { return 'unexpected'; }, async () => { return false; });
     assert.equal(stale, undefined);
     assert.deepEqual(await snapshot(), before);
-    await assert.rejects(importUploads(config, batch, async () => {
+    await assert.rejects(upload(batch, async () => {
         assert.notDeepEqual(await snapshot(), before);
         throw new Error('refresh failed');
-    }, async () => { return true; }), /refresh failed/);
+    }), /refresh failed/);
     assert.deepEqual(await snapshot(), before);
     assert.deepEqual((await fs.readdir(config.inputDir)).sort(), ['.re-svg', 'actions']);
-    const imported = await importUploads(config, batch, async () => { return 'ok'; }, async () => { return true; });
+    const imported = await upload(batch, async () => { return 'ok'; });
     assert.equal(imported?.result, 'ok');
     await generateIconFont(config);
     const slots = JSON.parse(await fs.readFile(config.codepointsFile!, 'utf8'));
@@ -88,6 +92,19 @@ for (const target of ['test.icon-data.ts', 'gallery.json', 'assets.json']) {
     });
 }
 
+test('losing ownership during import refresh restores the entire batch and keeps the replacement lock', async t => {
+    const { config, snapshot, upload } = await fixture(t);
+    const before = await snapshot();
+    const lock = config.codepointsFile + '.lock';
+    await assert.rejects(upload([{ original: 'extra.svg', name: 'extra', svg }], async () => {
+        await fs.rename(lock, lock + '.old');
+        await fs.writeFile(lock, 'replacement', { flag: 'wx' });
+    }), /Lock owner changed/);
+    assert.deepEqual(await snapshot(), before);
+    await assert.rejects(fs.access(join(config.inputDir, 'extra.svg')), { code: 'ENOENT' });
+    assert.equal(await fs.readFile(lock, 'utf8'), 'replacement');
+});
+
 test('rollback restores deleted assets and preserves intervening edits while reporting the conflict', async t => {
     const { config } = await fixture(t);
     const path = join(config.outputDir, 'test.css');
@@ -102,7 +119,7 @@ test('rollback restores deleted assets and preserves intervening edits while rep
 });
 
 test('an interrupted new source write removes only the partial batch', async t => {
-    const { config, snapshot } = await fixture(t);
+    const { config, snapshot, upload } = await fixture(t);
     const before = await snapshot();
     const open = fs.open;
     const mock = t.mock.method(fs, 'open', async (path: string, flags: string) => {
@@ -115,7 +132,7 @@ test('an interrupted new source write removes only the partial batch', async t =
         return handle;
     });
     const uploads = ['one', 'two'].map(name => { return { original: name + '.svg', name, svg }; });
-    await assert.rejects(importUploads(config, uploads, async () => {}, async () => { return true; }), /disk full/);
+    await assert.rejects(upload(uploads, async () => {}), /disk full/);
     mock.mock.restore();
     assert.deepEqual((await fs.readdir(config.inputDir)).sort(), ['.re-svg', 'actions']);
     assert.deepEqual(await snapshot(), before);

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
 import { withProjectWrite, WriteConflict } from '../src/filesystem/project-write';
+import { replaceFile } from '../src/filesystem/atomic-file';
 import { generateProject } from '../src/generator/generation';
 import { generateIconFont } from '../src/index';
 
@@ -50,6 +51,93 @@ test('a failed write releases its lock and a replacement owner keeps theirs', as
     }), /Lock owner changed/);
     assert.equal(await fs.readFile(path, 'utf8'), 'other owner');
 });
+
+test('a replacement between the final ownership check and removal keeps its lock', async t => {
+    const { root } = await project(t);
+    const path = join(await fs.realpath(root), '.re-svg/.project.lock');
+    const remove = fs.rmdir;
+    const mock = t.mock.method(fs, 'rmdir', async (target: string) => {
+        if (target.startsWith(path) && target !== path) {
+            await fs.rename(path, path + '.previous');
+            await fs.mkdir(join(path, 'new-owner'), { recursive: true });
+        }
+        return remove(target);
+    });
+    await assert.rejects(withProjectWrite(root, async () => {}), WriteConflict);
+    mock.mock.restore();
+    assert.deepEqual(await fs.readdir(path), ['new-owner']);
+    await assert.rejects(withProjectWrite(root, async () => assert.fail()), /Project is locked/);
+});
+
+test('a copy of the original lock marker does not establish ownership', async t => {
+    const { root } = await project(t);
+    const path = join(root, '.re-svg/.project.lock');
+    await assert.rejects(withProjectWrite(root, async verify => {
+        await fs.rename(path, path + '.original');
+        await fs.cp(path + '.original', path, { recursive: true });
+        await verify();
+        assert.fail('Accepted a copied lock');
+    }), WriteConflict);
+    assert.deepEqual(await fs.readdir(path), await fs.readdir(path + '.original'));
+});
+
+test('a cleanup conflict retains the original operation error and both diagnostics', async t => {
+    const { root } = await project(t);
+    const path = join(root, '.re-svg/.project.lock');
+    const failure = new Error('Rollback failed for edited mapping');
+    await assert.rejects(withProjectWrite(root, async () => {
+        await fs.rename(path, path + '.previous');
+        await fs.writeFile(path, 'replacement', { flag: 'wx' });
+        throw failure;
+    }), error => {
+        assert.ok(error instanceof AggregateError);
+        assert.equal(error.errors[0], failure);
+        assert.ok(error.errors[1] instanceof WriteConflict);
+        assert.match(error.message, /Rollback failed for edited mapping.*Lock owner changed/);
+        return true;
+    });
+    assert.equal(await fs.readFile(path, 'utf8'), 'replacement');
+});
+
+test('a config replacement checks ownership after staging and discards its temporary file on conflict', async t => {
+    const { root } = await project(t);
+    const path = join(root, 're-svg.config.json');
+    const lock = join(root, '.re-svg/.project.lock');
+    await fs.writeFile(path, '{}');
+    await assert.rejects(withProjectWrite(root, verify => replaceFile(path, '{"name":"new"}', async () => {
+        assert.ok((await fs.readdir(root)).some(file => file.endsWith('.tmp')));
+        await fs.rename(lock, lock + '.old');
+        await verify();
+    })), WriteConflict);
+    assert.equal(await fs.readFile(path, 'utf8'), '{}');
+    assert.deepEqual((await fs.readdir(root)).sort(), ['.re-svg', 'icons', 're-svg.config.json']);
+});
+
+for (const role of ['project', 'inventory', 'mapping']) {
+    test('losing the ' + role + ' lock during planning prevents publication', async t => {
+        const { root, config } = await project(t);
+        const path = join(root, 're-svg.config.json');
+        const contents = JSON.stringify(config);
+        await fs.writeFile(path, contents);
+        const state = join(config.outputDir, '.re-svg/re-svg-icons');
+        const mapping = join(state, 'codepoints.json');
+        const lock = role === 'project' ? join(root, '.re-svg/.project.lock')
+            : role === 'inventory' ? join(state, 'assets.json.lock') : mapping + '.lock';
+        const read = fs.readFile;
+        const mock = t.mock.method(fs, 'readFile', async (file: string, ...args: unknown[]) => {
+            if (file === mapping) {
+                await fs.rename(lock, lock + '.old');
+                await fs.writeFile(lock, 'replacement', { flag: 'wx' });
+            }
+            return Reflect.apply(read, fs, [file, ...args]);
+        });
+        await assert.rejects(generateProject(config, { path, contents }), WriteConflict);
+        mock.mock.restore();
+        assert.equal(await fs.readFile(lock, 'utf8'), 'replacement');
+        await assert.rejects(fs.access(mapping), { code: 'ENOENT' });
+        assert.deepEqual(await fs.readdir(config.outputDir), ['.re-svg']);
+    });
+}
 
 test('a redirected project state directory cannot lock another project', async t => {
     const { root } = await project(t);

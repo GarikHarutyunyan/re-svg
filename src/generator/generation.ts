@@ -2,7 +2,7 @@ import { access, mkdir, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { assignCodepoints, parseCodepoints } from './codepoints';
-import { withFileLock, withProjectWrite, WriteConflict } from '../filesystem/project-write';
+import { withFileLock, withProjectWrite, WriteConflict, type VerifyLock } from '../filesystem/project-write';
 import { discoverIcons } from './font-generator';
 import { fontPaths, nextGalleryState, parseGalleryState, warningForMissingMapping } from './font-state';
 import { checkAssetDestination, digest, parseAssetInventory, readFileIfPresent, serializeInventory, statIfPresent } from './generated-assets';
@@ -40,22 +40,22 @@ export async function generateProject(config: IIconFontConfig, project?: IProjec
     }
 
     const root = project ? dirname(project.path) : inputDir;
-    await withProjectWrite(root, async () => {
+    await withProjectWrite(root, async verifyProject => {
         await checkProject();
         await mkdir(outputDir, { recursive: true }).catch(() => {
             throw new Error(`Cannot create output directory: ${outputDir}`);
         });
         try {
-            await withGenerationLocks(resolved, async () => {
+            await withGenerationLocks(resolved, verifyProject, async verify => {
                 const changes = await planGeneration(resolved);
                 await checkProject();
                 if (project?.starter !== undefined) {
                     changes.push({ path: project.path, after: project.starter });
                 }
-                await publishFiles(changes, async () => {});
+                await publishFiles(changes, async () => {}, verify);
             });
         } catch (error) {
-            if (error instanceof Error && !(error instanceof WriteConflict)) {
+            if (error instanceof Error && !(error instanceof WriteConflict) && !(error instanceof AggregateError)) {
                 throw new Error(`Font generation failed: ${error.message}`);
             }
             throw error;
@@ -63,10 +63,16 @@ export async function generateProject(config: IIconFontConfig, project?: IProjec
     });
 }
 
-export async function withGenerationLocks<T>(config: ResolvedGenerationConfig, operation: () => Promise<T>) {
+export async function withGenerationLocks<T>(config: ResolvedGenerationConfig, verifyProject: VerifyLock, operation: (verify: VerifyLock) => Promise<T>) {
     const { inventoryPath, codepointsFile } = fontPaths(config);
-    return withFileLock(inventoryPath, 'Generated assets', () => {
-        return withFileLock(codepointsFile, 'Codepoint mapping', operation);
+    return withFileLock(inventoryPath, 'Generated assets', verifyInventory => {
+        return withFileLock(codepointsFile, 'Codepoint mapping', verifyMapping => {
+            return operation(async () => {
+                await verifyMapping();
+                await verifyInventory();
+                await verifyProject();
+            });
+        });
     });
 }
 

@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 
 import { digest } from '../../generator/generated-assets';
 import { replaceFile } from '../../filesystem/atomic-file';
-import { withProjectWrite, WriteConflict } from '../../filesystem/project-write';
+import { withProjectWrite, WriteConflict, type VerifyLock } from '../../filesystem/project-write';
 import { resolveReactPaths } from '../../react/react-files';
 import { buildGallery, type GalleryConfig } from './gallery-build';
 import { importUploads } from './gallery-import';
@@ -88,7 +88,7 @@ export async function startGallery(configPath?: string): Promise<string> {
     let current = await buildGallery(config);
     let pending = Promise.resolve();
 
-    async function enqueueWrite(response: ServerResponse, action: () => Promise<{ status: number; body: unknown }>) {
+    async function enqueueWrite(response: ServerResponse, action: (verify: VerifyLock) => Promise<{ status: number; body: unknown }>) {
         const work = pending.then(() => { return withProjectWrite(dirname(filename), action); });
         pending = work.then(() => { return undefined; }, () => { return undefined; });
         // A client can start another write as soon as it receives this response.
@@ -96,7 +96,7 @@ export async function startGallery(configPath?: string): Promise<string> {
         json(response, status, body);
     }
 
-    async function saveConfig(contents: string, version: string) {
+    async function saveConfig(contents: string, version: string, verify: VerifyLock) {
         const target = await realpath(filename);
         const changed = async () => { return digest(await readFile(target)) !== version || await realpath(filename) !== target; };
 
@@ -129,7 +129,7 @@ export async function startGallery(configPath?: string): Promise<string> {
             return conflict;
         }
 
-        await replaceFile(target, contents);
+        await replaceFile(target, contents, verify);
         activeVersion = digest(contents);
         config = next;
         current = build;
@@ -206,7 +206,7 @@ export async function startGallery(configPath?: string): Promise<string> {
                 return json(response, 400, { error: 'Send the config contents and version in a request under 256 KB.' });
             }
 
-            return enqueueWrite(response, () => { return saveConfig(contents, version); });
+            return enqueueWrite(response, verify => { return saveConfig(contents, version, verify); });
         }
 
         if (!validUploads(payload)) {
@@ -220,7 +220,7 @@ export async function startGallery(configPath?: string): Promise<string> {
             return json(response, 200, { rows, version, warning: await getMappingWarning(selected) });
         }
 
-        return enqueueWrite(response, async () => {
+        return enqueueWrite(response, async verify => {
             const isCurrent = async () => {
                 return headers['if-match'] === activeVersion &&
                     await readFile(filename).then(bytes => { return digest(bytes) === activeVersion; }, () => { return false; });
@@ -233,7 +233,7 @@ export async function startGallery(configPath?: string): Promise<string> {
                 return conflict;
             }
 
-            const imported = await importUploads(config, payload, () => { return buildGallery(config); }, isCurrent);
+            const imported = await importUploads(config, payload, () => { return buildGallery(config); }, isCurrent, verify);
 
             if (!imported) {
                 return conflict;
