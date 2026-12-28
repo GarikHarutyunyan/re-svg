@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { statIfPresent } from '../generator/generated-assets';
+
 export class WriteConflict extends Error {}
 
 export type VerifyLock = () => Promise<void>;
@@ -10,15 +12,16 @@ export type VerifyLock = () => Promise<void>;
 export async function withFileLock<T>(path: string, description: string, operation: (verify: VerifyLock) => Promise<T>): Promise<T> {
     await fs.mkdir(dirname(path), { recursive: true });
     const lockPath = path + '.lock';
-    const marker = join(lockPath, randomUUID());
-    await fs.mkdir(lockPath).catch((error: NodeJS.ErrnoException) => {
-        if (error.code === 'EEXIST') {
-            throw new WriteConflict(description + ' is locked: ' + lockPath + '. Wait for the other write to finish and retry.');
-        }
+    const busy = new WriteConflict(description + ' is locked: ' + lockPath + '. Wait for the other write to finish and retry.');
+    // Respect legacy lock files and empty directories left by an interrupted release.
+    if (await statIfPresent(lockPath)) {
+        throw busy;
+    }
 
-        throw error;
-    });
-
+    const marker = randomUUID();
+    // Unlike mkdtemp, mkdir supports extended Windows paths for long font names.
+    let directory = join(dirname(path), '.re-svg-lock-' + marker);
+    await fs.mkdir(directory);
     const lost = new WriteConflict('Lock owner changed: ' + lockPath);
     function ownershipError(error: unknown) {
         const code = (error as NodeJS.ErrnoException)?.code;
@@ -26,17 +29,17 @@ export async function withFileLock<T>(path: string, description: string, operati
     }
 
     const readOwner = async () => {
-        if (!(await fs.lstat(lockPath)).isDirectory()) {
+        if (!(await fs.lstat(directory)).isDirectory()) {
             throw lost;
         }
-        return fs.lstat(marker, { bigint: true });
+        return fs.lstat(join(directory, marker), { bigint: true });
     };
 
     let hasMarker = false;
     let verifyOwner: VerifyLock | undefined;
     const failures: unknown[] = [];
     try {
-        await fs.mkdir(marker);
+        await fs.mkdir(join(directory, marker));
         hasMarker = true;
         const owner = await readOwner();
         verifyOwner = async () => {
@@ -45,6 +48,18 @@ export async function withFileLock<T>(path: string, description: string, operati
                 throw lost;
             }
         };
+        // Publish a nonempty directory in one rename. A racing writer cannot add its
+        // marker to our lock or replace a directory that already contains a marker.
+        try {
+            await fs.rename(directory, lockPath);
+        } catch (error) {
+            if (await statIfPresent(lockPath)) {
+                throw busy;
+            }
+            throw error;
+        }
+        directory = lockPath;
+        await verifyOwner();
         return await operation(verifyOwner);
     } catch (error) {
         failures.push(error);
@@ -55,9 +70,9 @@ export async function withFileLock<T>(path: string, description: string, operati
             // so neither removing ours nor removing an empty directory can evict it.
             if (hasMarker) {
                 await verifyOwner?.();
-                await fs.rmdir(marker);
+                await fs.rmdir(join(directory, marker));
             }
-            await fs.rmdir(lockPath);
+            await fs.rmdir(directory);
         } catch (error) {
             const cleanup = ownershipError(error);
             if (failures.length && failures[0] !== cleanup) {

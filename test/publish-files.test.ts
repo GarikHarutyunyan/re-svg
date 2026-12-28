@@ -118,6 +118,89 @@ test('rollback restores deleted assets and preserves intervening edits while rep
     assert.equal(await fs.readFile(source, 'utf8'), 'external edit');
 });
 
+test('rollback preserves identical replacements of both new and updated files after lock loss', async t => {
+    const { config } = await fixture(t);
+    const added = join(config.inputDir, 'added.svg');
+    const updated = join(config.inputDir, 'updated.svg');
+    const untouched = join(config.inputDir, 'undo.svg');
+    const lock = join(config.inputDir, '.re-svg/.project.lock');
+    await fs.writeFile(updated, 'old');
+    const changes = [
+        { path: added, after: svg },
+        { path: updated, before: Buffer.from('old'), after: svg },
+        { path: untouched, after: svg }
+    ];
+    await assert.rejects(withProjectWrite(config.inputDir, verify => publishFiles(changes, async () => {
+        await fs.rename(lock, lock + '.previous');
+        await fs.mkdir(join(lock, 'other-owner'), { recursive: true });
+        for (const path of [added, updated]) {
+            await fs.rename(path, path + '.previous');
+            await fs.writeFile(path, svg, { flag: 'wx' });
+        }
+    }, verify)), /could not be restored.*Lock owner changed.*File replaced.*updated\.svg.*File replaced.*added\.svg/);
+    assert.equal(await fs.readFile(added, 'utf8'), svg);
+    assert.equal(await fs.readFile(updated, 'utf8'), svg);
+    await assert.rejects(fs.access(untouched), { code: 'ENOENT' });
+    assert.deepEqual(await fs.readdir(lock), ['other-owner']);
+});
+
+test('new files resume short writes and stop when the filesystem makes no progress', async t => {
+    const { config } = await fixture(t);
+    const path = join(config.inputDir, 'short.svg');
+    const stalled = join(config.inputDir, 'stalled.svg');
+    const open = fs.open;
+    const mock = t.mock.method(fs, 'open', async (target: string, flags: string) => {
+        const file = await open(target, flags);
+        const write = file.write.bind(file);
+        t.mock.method(file, 'write', (buffer: Buffer, offset: number, length: number) => {
+            return write(buffer, offset, target === stalled ? 0 : Math.min(16, length));
+        });
+        return file;
+    });
+    await publishFiles([{ path, after: svg }], async () => {});
+    await assert.rejects(publishFiles([{ path: stalled, after: svg }], async () => {}), /Could not finish writing/);
+    mock.mock.restore();
+    assert.equal(await fs.readFile(path, 'utf8'), svg);
+    await assert.rejects(fs.access(stalled), { code: 'ENOENT' });
+});
+
+for (const scenario of ['partial write', 'edited file', 'prefix edit', 'replacement', 'identical replacement']) {
+    test('failed creation cleans up only its own bytes (' + scenario + ')', async t => {
+        const { config } = await fixture(t);
+        const path = join(config.inputDir, 'new.svg');
+        const open = fs.open;
+        const external = scenario === 'identical replacement' ? svg.slice(0, 10) :
+            scenario === 'prefix edit' ? svg.slice(0, 4) : 'independent edit';
+        const mock = t.mock.method(fs, 'open', async (target: string, flags: string) => {
+            const file = await open(target, flags);
+            if (target === path) {
+                const write = file.write.bind(file);
+                t.mock.method(file, 'write', async (buffer: Buffer, offset: number) => {
+                    if (!offset) {
+                        return write(buffer, 0, 10);
+                    }
+                    if (scenario !== 'partial write') {
+                        if (scenario.endsWith('replacement')) {
+                            await fs.rename(path, path + '.previous');
+                        }
+                        await fs.writeFile(path, external);
+                    }
+                    throw new Error('disk full');
+                });
+            }
+            return file;
+        });
+        const result = publishFiles([{ path, after: svg }], async () => {});
+        await assert.rejects(result, scenario === 'partial write' ? /disk full/ : /disk full.*could not safely remove.*new\.svg/);
+        mock.mock.restore();
+        if (scenario === 'partial write') {
+            await assert.rejects(fs.access(path), { code: 'ENOENT' });
+        } else {
+            assert.equal(await fs.readFile(path, 'utf8'), external);
+        }
+    });
+}
+
 test('an interrupted new source write removes only the partial batch', async t => {
     const { config, snapshot, upload } = await fixture(t);
     const before = await snapshot();
@@ -126,7 +209,7 @@ test('an interrupted new source write removes only the partial batch', async t =
         const handle = await open(path, flags);
 
         if (path === join(config.inputDir, 'two.svg')) {
-            t.mock.method(handle, 'writeFile', async () => { throw new Error('disk full'); });
+            t.mock.method(handle, 'write', async () => { throw new Error('disk full'); });
         }
 
         return handle;

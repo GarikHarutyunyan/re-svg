@@ -41,6 +41,50 @@ test('configless CLI and direct API use their own roots while another project ca
     await fs.access(join(config.outputDir, 're-svg-icons.css'));
 });
 
+test('two writers that pass the initial check cannot both enter the project lock', async t => {
+    const { root } = await project(t);
+    const path = join(await fs.realpath(root), '.re-svg/.project.lock');
+    const rename = fs.rename;
+    let firstStage: string | undefined;
+    const mock = t.mock.method(fs, 'rename', async (from: string, to: string) => {
+        if (to !== path) {
+            return rename(from, to);
+        }
+        assert.equal((await fs.readdir(from)).length, 1);
+        if (!firstStage) {
+            firstStage = from;
+            // Both writers must reach rename before either publishes its marker.
+            await assert.rejects(withProjectWrite(root, async () => assert.fail('Second writer entered')), WriteConflict);
+            assert.equal((await fs.readdir(path)).length, 1);
+            return;
+        }
+        await rename(firstStage, to);
+        return rename(from, to);
+    });
+    await withProjectWrite(root, verify => verify());
+    mock.mock.restore();
+    assert.ok(firstStage);
+    assert.deepEqual(await fs.readdir(join(root, '.re-svg')), []);
+});
+
+test('a lock replaced during acquisition stops the writer before its callback runs', async t => {
+    const { root } = await project(t);
+    const path = join(await fs.realpath(root), '.re-svg/.project.lock');
+    const rename = fs.rename;
+    const mock = t.mock.method(fs, 'rename', async (from: string, to: string) => {
+        await rename(from, to);
+        if (to === path) {
+            await rename(path, path + '.previous');
+            await fs.mkdir(join(path, 'other-owner'), { recursive: true });
+        }
+    });
+    let hasEntered = false;
+    await assert.rejects(withProjectWrite(root, async () => { hasEntered = true; }), WriteConflict);
+    mock.mock.restore();
+    assert.equal(hasEntered, false);
+    assert.deepEqual(await fs.readdir(path), ['other-owner']);
+});
+
 test('a failed write releases its lock and a replacement owner keeps theirs', async t => {
     const { root } = await project(t);
     const path = join(root, '.re-svg/.project.lock');
