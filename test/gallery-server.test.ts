@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
+import { promises as fs } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
-import { get } from 'node:http';
+import http, { get, type RequestListener } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test, type TestContext } from 'node:test';
 
 import { withProjectWrite } from '../src/filesystem/project-write';
+import { startGallery } from '../src/gallery/server/gallery-server';
 
 const cli = join(__dirname, '../../../lib/cli.js');
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
@@ -456,6 +458,47 @@ test('gallery warns on config save and upload review until the old mapping is re
   assert.equal((await post('/api/review', uploads)).warning, undefined);
   await post('/api/import', uploads);
   assert.equal(JSON.parse(await readFile(join(directory, 'new.json'), 'utf8')).zeta, 0xf101);
+});
+
+test('a config changed during staging returns a conflict and leaves the running gallery unchanged', async t => {
+  const { directory } = await galleryFixture(t);
+  const filename = join(directory, 're-svg.config.json');
+  const settings = (name: string) => JSON.stringify({ inputDir: 'icons', outputDir: 'assets', name });
+  await mkdir(join(directory, 'icons'));
+  await writeFile(filename, settings('initial'));
+
+  // Keep this server in process to inject the external edit at the exact staging boundary.
+  const server = http.createServer();
+  const listen = t.mock.method(http, 'createServer', (handler: RequestListener) => server.on('request', handler));
+  t.after(() => { server.close(); });
+  const url = await startGallery(filename);
+  listen.mock.restore();
+  const endpoint = new URL('/api/config', url);
+  const gallery = async () => (await fetch(new URL('/api/gallery', url))).json();
+  const before = await gallery();
+  const version = async () => (await (await fetch(endpoint)).json()).version;
+  const save = async () => fetch(endpoint, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: endpoint.origin },
+    body: JSON.stringify({ contents: settings('draft'), version: await version() })
+  });
+
+  const open = fs.open;
+  const stage = t.mock.method(fs, 'open', async (path: string, flags: string) => {
+    const file = await open(path, flags);
+    if (path.endsWith('.tmp')) {
+      await writeFile(filename, settings('external'));
+    }
+    return file;
+  });
+  const conflict = await save();
+  stage.mock.restore();
+  assert.equal(conflict.status, 409);
+  assert.match((await conflict.json()).error, /Reload Config/);
+  assert.equal(await readFile(filename, 'utf8'), settings('external'));
+  assert.deepEqual(await gallery(), before);
+  assert.deepEqual((await readdir(directory)).sort(), ['.re-svg', 'icons', 're-svg.config.json']);
+  assert.equal((await save()).status, 200);
+  assert.equal(await readFile(filename, 'utf8'), settings('draft'));
 });
 
 test('saves the selected config file and applies its settings to the running gallery', async t => {

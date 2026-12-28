@@ -97,14 +97,23 @@ export async function startGallery(configPath?: string): Promise<string> {
     }
 
     async function saveConfig(contents: string, version: string, verify: VerifyLock) {
-        const target = await realpath(filename);
-        const changed = async () => { return digest(await readFile(target)) !== version || await realpath(filename) !== target; };
-
-        const conflict = { status: 409, body: { error: 'The config changed on disk. Reload Config to load the current file.' } };
-
-        if (await changed()) {
-            return conflict;
+        const conflict = new WriteConflict('The config changed on disk. Reload Config to load the current file.');
+        async function currentTarget() {
+            try {
+                const path = await realpath(filename);
+                if (digest(await readFile(path)) !== version) {
+                    throw conflict;
+                }
+                return path;
+            } catch (error) {
+                const code = (error as NodeJS.ErrnoException).code;
+                if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR') {
+                    throw conflict;
+                }
+                throw error;
+            }
         }
+        const target = await currentTarget();
 
         let next, build, warning;
 
@@ -125,11 +134,12 @@ export async function startGallery(configPath?: string): Promise<string> {
             return { status: 400, body: { error: error instanceof Error ? error.message : String(error) } };
         }
 
-        if (await changed()) {
-            return conflict;
-        }
-
-        await replaceFile(target, contents, verify);
+        await replaceFile(target, contents, async () => {
+            await verify();
+            if (await currentTarget() !== target) {
+                throw conflict;
+            }
+        });
         activeVersion = digest(contents);
         config = next;
         current = build;

@@ -157,6 +157,81 @@ test('a config replacement checks ownership after staging and discards its tempo
     assert.deepEqual((await fs.readdir(root)).sort(), ['.re-svg', 'icons', 're-svg.config.json']);
 });
 
+for (const change of ['edited', 'replaced', 'replaced with identical bytes']) {
+    test('publication preserves a staged file that was ' + change, async t => {
+        const { root } = await project(t);
+        const path = join(root, 'target.css');
+        await fs.writeFile(path, 'original');
+        const external = change === 'replaced with identical bytes' ? 'intended' : 'external';
+        let staged = '';
+        await assert.rejects(replaceFile(path, 'intended', async () => {
+            staged = join(root, (await fs.readdir(root)).find(file => file.endsWith('.tmp'))!);
+            if (change !== 'edited') {
+                await fs.rename(staged, staged + '.original');
+            }
+            await fs.writeFile(staged, external);
+        }), /File (changed|replaced).*\.tmp/);
+        assert.equal(await fs.readFile(path, 'utf8'), 'original');
+        assert.equal(await fs.readFile(staged, 'utf8'), external);
+    });
+}
+
+test('failed verification keeps the replacement temporary file and reports both errors', async t => {
+    const { root } = await project(t);
+    const path = join(root, 'target.css');
+    const failure = new Error('Verification failed');
+    let staged = '';
+    await assert.rejects(replaceFile(path, 'intended', async () => {
+        staged = join(root, (await fs.readdir(root)).find(file => file.endsWith('.tmp'))!);
+        await fs.rename(staged, staged + '.original');
+        await fs.writeFile(staged, 'another writer');
+        throw failure;
+    }), error => {
+        assert.ok(error instanceof AggregateError);
+        assert.equal(error.errors[0], failure);
+        assert.match(error.errors[1].message, /File replaced/);
+        assert.match(error.message, /Verification failed.*could not safely remove.*\.tmp/);
+        return true;
+    });
+    assert.equal(await fs.readFile(staged, 'utf8'), 'another writer');
+    await assert.rejects(fs.access(path), { code: 'ENOENT' });
+});
+
+test('a temporary write and close failure retain both errors and discard only the owned file', async t => {
+    const { root } = await project(t);
+    const path = join(root, 'target.css');
+    const open = fs.open;
+    const mock = t.mock.method(fs, 'open', async (name: string, flags: string) => {
+        const file = await open(name, flags);
+        const close = file.close.bind(file);
+        t.mock.method(file, 'write', async () => { throw new Error('Write failed'); });
+        t.mock.method(file, 'close', async () => {
+            await close();
+            throw new Error('Close failed');
+        });
+        return file;
+    });
+    await assert.rejects(replaceFile(path, 'intended'), /Write failed.*Close failed/);
+    mock.mock.restore();
+    assert.deepEqual(await fs.readdir(root), ['icons']);
+});
+
+test('successful publication leaves a subsequently reused staging path alone', async t => {
+    const { root } = await project(t);
+    const path = join(root, 'target.css');
+    const rename = fs.rename;
+    let staged = '';
+    const mock = t.mock.method(fs, 'rename', async (from: string, to: string) => {
+        await rename(from, to);
+        staged = from;
+        await fs.writeFile(from, 'new file', { flag: 'wx' });
+    });
+    await replaceFile(path, 'intended');
+    mock.mock.restore();
+    assert.equal(await fs.readFile(path, 'utf8'), 'intended');
+    assert.equal(await fs.readFile(staged, 'utf8'), 'new file');
+});
+
 for (const role of ['project', 'inventory', 'mapping']) {
     test('losing the ' + role + ' lock during planning prevents publication', async t => {
         const { root, config } = await project(t);
