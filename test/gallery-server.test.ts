@@ -496,6 +496,25 @@ test('a config changed during staging returns a conflict and leaves the running 
   assert.match((await conflict.json()).error, /Reload Config/);
   assert.equal(await readFile(filename, 'utf8'), settings('external'));
   assert.deepEqual(await gallery(), before);
+
+  // An editor can save again while the gallery reads back the staged bytes.
+  const read = fs.readFile;
+  let hasEdited = false;
+  const validate = t.mock.method(fs, 'readFile', async (path: string, ...args: unknown[]) => {
+    const bytes = await Reflect.apply(read, fs, [path, ...args]);
+    if (!hasEdited && path.endsWith('.tmp')) {
+      hasEdited = true;
+      await writeFile(filename, settings('later-edit'));
+    }
+    return bytes;
+  });
+  const lateConflict = await save();
+  validate.mock.restore();
+  assert.equal(hasEdited, true);
+  assert.equal(lateConflict.status, 409);
+  assert.match((await lateConflict.json()).error, /Reload Config/);
+  assert.equal(await readFile(filename, 'utf8'), settings('later-edit'));
+  assert.deepEqual(await gallery(), before);
   assert.deepEqual((await readdir(directory)).sort(), ['.re-svg', 'icons', 're-svg.config.json']);
   assert.equal((await save()).status, 200);
   assert.equal(await readFile(filename, 'utf8'), settings('draft'));

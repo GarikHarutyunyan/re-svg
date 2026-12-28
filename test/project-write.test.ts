@@ -157,19 +157,47 @@ test('a config replacement checks ownership after staging and discards its tempo
     assert.deepEqual((await fs.readdir(root)).sort(), ['.re-svg', 'icons', 're-svg.config.json']);
 });
 
-for (const change of ['edited', 'replaced', 'replaced with identical bytes']) {
+test('losing the project lock while validating staged bytes prevents the rename', async t => {
+    const { root } = await project(t);
+    const path = join(root, 're-svg.config.json');
+    const lock = join(root, '.re-svg/.project.lock');
+    await fs.writeFile(path, 'original');
+    const read = fs.readFile;
+    let hasSwapped = false;
+    const mock = t.mock.method(fs, 'readFile', async (file: string, ...args: unknown[]) => {
+        const bytes = await Reflect.apply(read, fs, [file, ...args]);
+        if (!hasSwapped && file.endsWith('.tmp')) {
+            hasSwapped = true;
+            await fs.rename(lock, lock + '.previous');
+            await fs.mkdir(join(lock, 'new-owner'), { recursive: true });
+        }
+        return bytes;
+    });
+    await assert.rejects(withProjectWrite(root, verify => replaceFile(path, 'draft', verify)), WriteConflict);
+    mock.mock.restore();
+    assert.equal(hasSwapped, true);
+    assert.equal(await fs.readFile(path, 'utf8'), 'original');
+    assert.deepEqual(await fs.readdir(lock), ['new-owner']);
+    assert.deepEqual((await fs.readdir(root)).sort(), ['.re-svg', 'icons', 're-svg.config.json']);
+});
+
+for (const change of ['edited', 'edited at the same size', 'replaced', 'replaced with identical bytes']) {
     test('publication preserves a staged file that was ' + change, async t => {
         const { root } = await project(t);
         const path = join(root, 'target.css');
         await fs.writeFile(path, 'original');
-        const external = change === 'replaced with identical bytes' ? 'intended' : 'external';
+        const external = change === 'replaced with identical bytes' ? 'intended' :
+            change === 'edited at the same size' ? 'external' : 'external edit';
         let staged = '';
         await assert.rejects(replaceFile(path, 'intended', async () => {
             staged = join(root, (await fs.readdir(root)).find(file => file.endsWith('.tmp'))!);
-            if (change !== 'edited') {
+            if (change.startsWith('replaced')) {
                 await fs.rename(staged, staged + '.original');
             }
             await fs.writeFile(staged, external);
+            if (change === 'edited at the same size') {
+                await fs.utimes(staged, 1, 1);
+            }
         }), /File (changed|replaced).*\.tmp/);
         assert.equal(await fs.readFile(path, 'utf8'), 'original');
         assert.equal(await fs.readFile(staged, 'utf8'), external);

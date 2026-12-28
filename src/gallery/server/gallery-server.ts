@@ -135,10 +135,10 @@ export async function startGallery(configPath?: string): Promise<string> {
         }
 
         await replaceFile(target, contents, async () => {
-            await verify();
             if (await currentTarget() !== target) {
                 throw conflict;
             }
+            await verify();
         });
         activeVersion = digest(contents);
         config = next;

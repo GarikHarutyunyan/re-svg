@@ -10,15 +10,22 @@ export async function checkIdentity(path: string, expected: BigIntStats) {
         current.birthtimeNs !== expected.birthtimeNs) {
         throw new Error('File replaced during write: ' + path);
     }
+    return current;
 }
 
-async function checkOwnedFile(path: string, identity: BigIntStats, bytes: Buffer) {
-    await checkIdentity(path, identity);
+async function validateContents(path: string, identity: BigIntStats, bytes: Buffer) {
+    const before = await checkIdentity(path, identity);
     if (!(await fs.readFile(path)).equals(bytes)) {
         throw new Error('File changed during write: ' + path);
     }
-    // Reading the contents can yield to another writer that installs identical bytes.
-    await checkIdentity(path, identity);
+    return before;
+}
+
+async function checkUnchanged(path: string, before: BigIntStats) {
+    const current = await checkIdentity(path, before);
+    if (current.size !== before.size || current.mtimeNs !== before.mtimeNs || current.ctimeNs !== before.ctimeNs) {
+        throw new Error('File changed during write: ' + path);
+    }
 }
 
 async function discardFailedWrite(path: string, identity: BigIntStats | undefined, bytes: Buffer, error: unknown): Promise<never> {
@@ -26,7 +33,8 @@ async function discardFailedWrite(path: string, identity: BigIntStats | undefine
         if (!identity) {
             throw new Error('Could not verify file ownership');
         }
-        await checkOwnedFile(path, identity, bytes);
+        const before = await validateContents(path, identity, bytes);
+        await checkUnchanged(path, before);
         await fs.unlink(path);
     } catch (cleanup) {
         if ((cleanup as NodeJS.ErrnoException).code !== 'ENOENT') {
@@ -72,13 +80,15 @@ export async function replaceFile(path: string, content: string | Buffer, verify
     const temporaryPath = join(dirname(path), `.re-svg-${randomUUID()}.tmp`);
     const bytes = typeof content === 'string' ? Buffer.from(content) : content;
     const identity = await createFile(temporaryPath, bytes);
+    // Finish the potentially slow read before checking the destination and lock.
+    const staged = await validateContents(temporaryPath, identity, bytes);
     try {
         await verify?.();
     } catch (error) {
         return discardFailedWrite(temporaryPath, identity, bytes, error);
     }
-    // Leave an unverified file untouched. After a successful rename the old path is free for reuse.
-    await checkOwnedFile(temporaryPath, identity, bytes);
+    // Leave a replaced or edited staging file untouched, even if it has the same length.
+    await checkUnchanged(temporaryPath, staged);
     try {
         await fs.rename(temporaryPath, path);
         return identity;
