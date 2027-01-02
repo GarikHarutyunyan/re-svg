@@ -1,5 +1,5 @@
-import { access, mkdir, stat } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { access, mkdir, realpath, stat } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 
 import { assignCodepoints, parseCodepoints } from './codepoints';
 import { withFileLock, withProjectWrite, WriteConflict, type VerifyLock } from '../filesystem/project-write';
@@ -63,11 +63,21 @@ export async function generateProject(config: IIconFontConfig, project?: IProjec
     });
 }
 
+// Publication follows file symlinks. A new mapping can only resolve its parent.
+async function mappingTarget(path: string) {
+    return await statIfPresent(path) ? realpath(path) : join(await realpath(dirname(path)), basename(path));
+}
+
 export async function withGenerationLocks<T>(config: ResolvedGenerationConfig, verifyProject: VerifyLock, operation: (verify: VerifyLock) => Promise<T>) {
     const { inventoryPath, codepointsFile } = fontPaths(config);
-    return withFileLock(inventoryPath, 'Generated assets', verifyInventory => {
-        return withFileLock(codepointsFile, 'Codepoint mapping', verifyMapping => {
+    return withFileLock(inventoryPath, 'Generated assets', async verifyInventory => {
+        await mkdir(dirname(codepointsFile), { recursive: true });
+        const target = await mappingTarget(codepointsFile);
+        return withFileLock(target, 'Codepoint mapping', verifyMapping => {
             return operation(async () => {
+                if (await mappingTarget(codepointsFile) !== target) {
+                    throw new WriteConflict('Codepoint mapping target changed: ' + codepointsFile);
+                }
                 await verifyMapping();
                 await verifyInventory();
                 await verifyProject();

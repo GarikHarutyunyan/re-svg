@@ -9,7 +9,8 @@ import { test, type TestContext } from 'node:test';
 import { withProjectWrite, WriteConflict } from '../src/filesystem/project-write';
 import { replaceFile } from '../src/filesystem/atomic-file';
 import { publishFiles } from '../src/filesystem/publish-files';
-import { generateProject } from '../src/generator/generation';
+import { resolveGenerationConfig } from '../src/config/generation-config';
+import { generateProject, withGenerationLocks } from '../src/generator/generation';
 import { generateIconFont } from '../src/index';
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
@@ -22,6 +23,36 @@ async function project(t: TestContext) {
     await fs.writeFile(join(inputDir, 'base.svg'), svg);
     return { root, config: { inputDir, outputDir: join(root, 'out') } };
 }
+
+test('independent projects share the mapping lock through a file symlink and reject redirection', async t => {
+    const first = await project(t);
+    const second = await project(t);
+    const mapping = join(first.root, 'mapping.json');
+    const alias = join(second.root, 'alias.json');
+    const other = join(second.root, 'other.json');
+    await fs.writeFile(mapping, '{}');
+    await fs.writeFile(other, '{}');
+    try {
+        await fs.symlink(mapping, alias, 'file');
+    } catch (error) {
+        if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') {
+            throw error;
+        }
+        return t.skip('Creating file symlinks requires Windows Developer Mode or additional privileges.');
+    }
+
+    const config = resolveGenerationConfig({ ...second.config, codepointsFile: alias });
+    await withProjectWrite(config.inputDir, verify => withGenerationLocks(config, verify, async check => {
+        await check();
+        await assert.rejects(generateIconFont({ ...first.config, codepointsFile: mapping }), /Codepoint mapping is locked/);
+        await fs.unlink(alias);
+        await fs.symlink(other, alias, 'file');
+        await assert.rejects(check(), /Codepoint mapping target changed/);
+    }));
+    await assert.rejects(fs.access(mapping + '.lock'), { code: 'ENOENT' });
+    assert.equal(await fs.readFile(mapping, 'utf8'), '{}');
+    assert.equal(await fs.readFile(other, 'utf8'), '{}');
+});
 
 test('configless CLI and direct API use their own roots while another project can generate', async t => {
     const { root, config } = await project(t);
