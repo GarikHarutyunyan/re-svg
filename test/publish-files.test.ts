@@ -52,7 +52,7 @@ test('a late mapping edit rolls back assets even when the mapping needed no writ
     const before = await snapshot();
     const external = Buffer.from('{"check":61698}');
     await assert.rejects(publishFiles([
-        { path: files[0], isLockedMapping: true, before: before[0], after: before[0] },
+        { path: await fs.realpath(files[0]), isLockedMapping: true, before: before[0], after: before[0] },
         { path: files[2], before: before[2], after: 'updated font' }
     ], async () => {
         assert.equal(await fs.readFile(files[2], 'utf8'), 'updated font');
