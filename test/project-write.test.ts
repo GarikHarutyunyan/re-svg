@@ -25,7 +25,7 @@ async function project(t: TestContext) {
     return { root, config: { inputDir, outputDir: join(root, 'out') } };
 }
 
-for (const phase of ['read', 'publication']) {
+for (const phase of ['read', 'publication', 'parent resolution']) {
     test('a temporary mapping redirect cannot change the locked destination during ' + phase, async t => {
         const { root, config } = await project(t);
         const original = join(root, 'original');
@@ -46,6 +46,18 @@ for (const phase of ['read', 'publication']) {
         const realpath = fs.realpath;
         let resolutions = 0;
         t.mock.method(fs, 'realpath', async (file: string) => {
+            if (phase === 'parent resolution' && file === locked) {
+                // Redirect the locked directory only while publication selects its destination.
+                const held = join(root, 'held');
+                await fs.rename(original, held);
+                await fs.symlink(other, original, 'junction');
+                try {
+                    return await realpath(file);
+                } finally {
+                    await fs.unlink(original);
+                    await fs.rename(held, original);
+                }
+            }
             if (file !== mapping(alias)) {
                 return realpath(file);
             }
@@ -76,8 +88,9 @@ for (const phase of ['read', 'publication']) {
         });
 
         const save = generateIconFont({ ...config, codepointsFile: mapping(alias), assetTypes: [] });
-        if (phase === 'publication') {
+        if (phase !== 'read') {
             await assert.rejects(save, /mapping target changed/);
+            assert.equal(await read(locked, 'utf8'), '{}');
         } else {
             await save;
             assert.match(await read(locked, 'utf8'), /"base"/);

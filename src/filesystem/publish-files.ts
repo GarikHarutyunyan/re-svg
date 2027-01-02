@@ -2,11 +2,12 @@ import { promises as fs, type BigIntStats } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { checkIdentity, createFile, replaceFile } from './atomic-file';
-import type { VerifyLock } from './project-write';
+import { WriteConflict, type VerifyLock } from './project-write';
 import { readFileIfPresent, statIfPresent } from '../generator/generated-assets';
 
 export interface IFileChange {
     path: string;
+    isLockedMapping?: boolean;
     before?: Buffer;
     after?: Buffer | string;
 }
@@ -43,6 +44,10 @@ export async function publishFiles<T>(changes: IFileChange[], finish: () => Prom
         const { before } = change;
         const entry = await statIfPresent(change.path);
         const path = entry ? await fs.realpath(change.path) : resolve(change.path);
+        // A parent can redirect this lookup and switch back before the next lock check.
+        if (change.isLockedMapping && path !== change.path) {
+            throw new WriteConflict('Codepoint mapping target changed: ' + change.path);
+        }
         const key = process.platform === 'win32' ? path.toLowerCase() : path;
 
         if (paths.has(key) || (entry && !before) || (before && !(await readFileIfPresent(path))?.equals(before))) {
