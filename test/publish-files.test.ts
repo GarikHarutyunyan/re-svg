@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { promises as fs } from 'node:fs';
+import nodeFs, { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -104,6 +104,52 @@ test('losing ownership during import refresh restores the entire batch and keeps
     await assert.rejects(fs.access(join(config.inputDir, 'extra.svg')), { code: 'ENOENT' });
     assert.equal(await fs.readFile(lock, 'utf8'), 'replacement');
 });
+
+for (const failure of ['startup', 'runtime', 'transient']) {
+    test('rollback requires a working monitor for each replacement (' + failure + ')', async t => {
+        const { files, snapshot } = await fixture(t);
+        const before = await snapshot();
+        const watch = nodeFs.watch;
+        const retained: string[] = [];
+        let attempts = 0;
+        t.mock.method(nodeFs, 'watch', (...args: Parameters<typeof watch>) => {
+            if (++attempts === 1 || (failure === 'transient' && attempts > 2)) {
+                return watch(...args);
+            }
+            retained.push(String(args[0]));
+            const error = new Error('Monitor unavailable');
+            if (failure !== 'runtime') {
+                throw error;
+            }
+            const monitor = watch(...args);
+            queueMicrotask(() => monitor.emit('error', error));
+            return monitor;
+        });
+
+        const changes = [0, 2].map(index => ({ path: files[index], before: before[index], after: 'updated' }));
+        await assert.rejects(publishFiles(changes, async () => assert.fail('unexpected commit')), error => {
+            assert.ok(error instanceof Error);
+            assert.match(error.message, /Monitor unavailable/);
+            assert.ok(error.message.includes(files[2]));
+            for (const path of retained) {
+                assert.ok(error.message.includes(path));
+            }
+            if (failure !== 'transient') {
+                assert.match(error.message, /could not be restored/);
+                assert.ok(error.message.includes(files[0]));
+            }
+            return true;
+        });
+        assert.equal(await fs.readFile(retained[0], 'utf8'), 'updated');
+        if (failure === 'transient') {
+            assert.deepEqual(await snapshot(), before);
+        } else {
+            assert.deepEqual(await fs.readFile(retained[1]), before[0]);
+            assert.equal(await fs.readFile(files[0], 'utf8'), 'updated');
+            assert.deepEqual(await fs.readFile(files[2]), before[2]);
+        }
+    });
+}
 
 test('rollback restores deleted assets and preserves intervening edits while reporting the conflict', async t => {
     const { config } = await fixture(t);

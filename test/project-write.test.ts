@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { promises as fs } from 'node:fs';
+import { EventEmitter } from 'node:events';
+import nodeFs, { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
 import { withProjectWrite, WriteConflict } from '../src/filesystem/project-write';
 import { replaceFile } from '../src/filesystem/atomic-file';
+import { publishFiles } from '../src/filesystem/publish-files';
 import { generateProject } from '../src/generator/generation';
 import { generateIconFont } from '../src/index';
 
@@ -181,13 +183,194 @@ test('losing the project lock while validating staged bytes prevents the rename'
     assert.deepEqual((await fs.readdir(root)).sort(), ['.re-svg', 'icons', 're-svg.config.json']);
 });
 
-for (const change of ['edited', 'edited at the same size', 'replaced', 'replaced with identical bytes']) {
+function freezeWriteTimestamps(t: TestContext) {
+    // Some filesystems report the same timestamps for two writes within one clock tick.
+    const lstat = fs.lstat;
+    t.mock.method(fs, 'lstat', async (file: string, options: { bigint: true }) => {
+        const entry = await lstat(file, options);
+        if (options?.bigint) {
+            entry.mtimeNs = 1n;
+            entry.ctimeNs = 1n;
+        }
+        return entry;
+    });
+}
+
+test('same-size edits with unchanged timestamps cannot be published', async t => {
+    const { root } = await project(t);
+    const path = join(root, 'target.css');
+    await fs.writeFile(path, 'original');
+    freezeWriteTimestamps(t);
+    let staged = '';
+    await assert.rejects(withProjectWrite(root, verify => replaceFile(path, 'intended', async () => {
+        staged = join(root, (await fs.readdir(root)).find(file => file.endsWith('.tmp'))!);
+        await fs.writeFile(staged, 'external');
+        await verify();
+    })), /File changed.*\.tmp/);
+    assert.equal(await fs.readFile(path, 'utf8'), 'original');
+    assert.equal(await fs.readFile(staged, 'utf8'), 'external');
+});
+
+for (const edited of ['destination', 'staged file']) {
+    test('rollback stops on monitor failure and preserves the edited ' + edited, async t => {
+        const { root } = await project(t);
+        const path = join(root, 'target.css');
+        const before = Buffer.from('original');
+        await fs.writeFile(path, before);
+        let staged = '';
+        const save = publishFiles([{ path, before, after: 'intended' }], async () => {
+            freezeWriteTimestamps(t);
+            const monitor = Object.assign(new EventEmitter(), { close() {} });
+            t.mock.method(nodeFs, 'watch', (file: string) => {
+                staged = file;
+                return monitor;
+            });
+            const read = fs.readFile;
+            let hasReadStage = false;
+            let hasEdited = false;
+            t.mock.method(fs, 'readFile', async (file: string, options: BufferEncoding) => {
+                const bytes = await read(file, options);
+                if (file === staged) {
+                    hasReadStage = true;
+                } else if (file === path && hasReadStage && !hasEdited) {
+                    hasEdited = true;
+                    // Lose monitoring during the last destination check, after both reads.
+                    monitor.emit('error', new Error('Monitor stopped'));
+                    await fs.writeFile(edited === 'destination' ? path : staged, 'external');
+                }
+                return bytes;
+            });
+            throw new Error('Refresh failed');
+        });
+
+        await assert.rejects(save, error => {
+            assert.ok(error instanceof Error);
+            assert.match(error.message, /could not be restored.*Refresh failed/);
+            assert.match(error.message, /Monitor stopped/);
+            assert.ok(error.message.includes(path) && error.message.includes(staged));
+            return true;
+        });
+        assert.equal(await fs.readFile(path, 'utf8'), edited === 'destination' ? 'external' : 'intended');
+        assert.equal(await fs.readFile(staged, 'utf8'), edited === 'staged file' ? 'external' : 'original');
+    });
+}
+
+for (const event of ['change', 'error', 'error with size change']) {
+    for (const pass of [1, 2]) {
+        test('failed verification preserves edits during cleanup (' + event + ', pass ' + pass + ')', async t => {
+            const { root } = await project(t);
+            const path = join(root, 'target.css');
+            await fs.writeFile(path, 'original');
+            freezeWriteTimestamps(t);
+
+            const external = event === 'error with size change' ? 'longer external edit' : 'external';
+            let staged = '';
+            let checks = 0;
+            let isClosed = false;
+            const monitor = Object.assign(new EventEmitter(), { close() { isClosed = true; } });
+            t.mock.method(nodeFs, 'watch', (file: string, options: unknown, listener: () => void) => {
+                staged = file;
+                return monitor.on('change', listener);
+            });
+            const read = fs.readFile;
+            t.mock.method(fs, 'readFile', async (file: string) => {
+                const bytes = await read(file);
+                if (checks === pass && file.endsWith('.tmp')) {
+                    if (event !== 'change') {
+                        monitor.emit('error', new Error('Monitor stopped'));
+                    }
+                    await fs.writeFile(file, external);
+                    if (event === 'change') {
+                        monitor.emit('change');
+                    }
+                }
+                return bytes;
+            });
+
+            await assert.rejects(replaceFile(path, 'intended', async () => {
+                if (++checks === pass) {
+                    throw new WriteConflict('Lock lost');
+                }
+            }), error => {
+                assert.ok(error instanceof AggregateError);
+                assert.match(error.message, /Lock lost.*could not safely remove/);
+                assert.ok(error.message.includes(staged));
+                if (event !== 'change') {
+                    assert.ok(error.message.includes(path));
+                    assert.match(error.message, /Monitor stopped/);
+                }
+                if (event !== 'error') {
+                    assert.match(error.message, /File changed/);
+                }
+                return true;
+            });
+            assert.ok(isClosed);
+            assert.equal(await read(path, 'utf8'), 'original');
+            assert.equal(await read(staged, 'utf8'), external);
+        });
+    }
+}
+
+for (const scenario of ['success', 'same-size edit', 'monitor error', 'startup failure', 'lost lock']) {
+    test('temporary file monitoring during final verification (' + scenario + ')', async t => {
+        const { root } = await project(t);
+        const path = join(root, 'target.css');
+        await fs.writeFile(path, 'original');
+        freezeWriteTimestamps(t);
+
+        let staged = '';
+        let closes = 0;
+        const monitor = Object.assign(new EventEmitter(), { close() { closes++; } });
+        t.mock.method(nodeFs, 'watch', (file: string, options: { persistent: boolean }, listener: () => void) => {
+            assert.equal(staged, '');
+            assert.match(file, /\.re-svg-[\da-f-]+\.tmp$/);
+            assert.equal(options.persistent, false);
+            staged = file;
+            if (scenario === 'startup failure') {
+                throw new Error('Monitor unavailable');
+            }
+            return monitor.on('change', listener);
+        });
+        let checks = 0;
+        const save = replaceFile(path, 'intended', async () => {
+            if (++checks === 1) {
+                return;
+            }
+            if (scenario === 'same-size edit') {
+                await fs.writeFile(staged, 'external');
+                monitor.emit('change');
+            } else if (scenario === 'monitor error') {
+                monitor.emit('error', new Error('Monitor stopped'));
+            } else if (scenario === 'lost lock') {
+                throw new WriteConflict('Lock lost');
+            }
+        });
+
+        if (scenario === 'success') {
+            await save;
+        } else {
+            const reason = scenario === 'same-size edit' ? /File changed/ :
+                scenario === 'lost lock' ? /Lock lost/ : /Monitor (stopped|unavailable)/;
+            await assert.rejects(save, reason);
+        }
+        assert.equal(closes, scenario === 'startup failure' ? 0 : 1);
+        assert.equal(await fs.readFile(path, 'utf8'), scenario === 'success' ? 'intended' : 'original');
+        if (scenario === 'same-size edit') {
+            assert.equal(await fs.readFile(staged, 'utf8'), 'external');
+        } else if (scenario === 'monitor error' || scenario === 'startup failure') {
+            assert.equal(await fs.readFile(staged, 'utf8'), 'intended');
+        } else {
+            await assert.rejects(fs.access(staged), { code: 'ENOENT' });
+        }
+    });
+}
+
+for (const change of ['edited', 'replaced', 'replaced with identical bytes']) {
     test('publication preserves a staged file that was ' + change, async t => {
         const { root } = await project(t);
         const path = join(root, 'target.css');
         await fs.writeFile(path, 'original');
-        const external = change === 'replaced with identical bytes' ? 'intended' :
-            change === 'edited at the same size' ? 'external' : 'external edit';
+        const external = change === 'replaced with identical bytes' ? 'intended' : 'external edit';
         let staged = '';
         await assert.rejects(replaceFile(path, 'intended', async () => {
             staged = join(root, (await fs.readdir(root)).find(file => file.endsWith('.tmp'))!);
@@ -195,9 +378,6 @@ for (const change of ['edited', 'edited at the same size', 'replaced', 'replaced
                 await fs.rename(staged, staged + '.original');
             }
             await fs.writeFile(staged, external);
-            if (change === 'edited at the same size') {
-                await fs.utimes(staged, 1, 1);
-            }
         }), /File (changed|replaced).*\.tmp/);
         assert.equal(await fs.readFile(path, 'utf8'), 'original');
         assert.equal(await fs.readFile(staged, 'utf8'), external);

@@ -7,6 +7,7 @@ import { statIfPresent } from '../generator/generated-assets';
 
 export class WriteConflict extends Error {}
 
+// Publication may repeat this read-only check on either side of a staged read.
 export type VerifyLock = () => Promise<void>;
 
 export async function withFileLock<T>(path: string, description: string, operation: (verify: VerifyLock) => Promise<T>): Promise<T> {
