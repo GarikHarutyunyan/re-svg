@@ -114,12 +114,13 @@ export async function planGeneration(config: ResolvedGenerationConfig, codepoint
     const changes: IFileChange[] = [];
     const hashes: Record<string, string> = {};
 
-    if (!previous || saved.size !== previous.size) {
-        changes.push({
-            path: codepointsFile, isLockedMapping: true, before: mappingBytes,
-            after: JSON.stringify(Object.fromEntries(saved), null, 2) + '\n'
-        });
-    }
+    // Validate the snapshot used to assign IDs even when publication skips the mapping write.
+    changes.push({
+        path: codepointsFile, isLockedMapping: true, before: mappingBytes,
+        after: previous && saved.size === previous.size
+            ? mappingBytes
+            : JSON.stringify(Object.fromEntries(saved), null, 2) + '\n'
+    });
 
     const assets = generator.render ? await generator.render(active) : new Map<string, string | Buffer | undefined>();
 

@@ -25,6 +25,33 @@ async function project(t: TestContext) {
     return { root, config: { inputDir, outputDir: join(root, 'out') } };
 }
 
+test('publication validates the mapping snapshot even when every icon already has a codepoint', async t => {
+    const { root, config } = await project(t);
+    const mapping = join(root, 'mapping.json');
+    const original = '{"base":61697}';
+    await fs.writeFile(mapping, original);
+    const read = fs.readFile;
+    let hasRedirected = false;
+    t.mock.method(fs, 'readFile', async (file: string, options: BufferEncoding) => {
+        // Only the planning read sees the other directory's mapping.
+        if (file === mapping && !hasRedirected) {
+            hasRedirected = true;
+            return Buffer.from('{"base":61698}');
+        }
+        return read(file, options);
+    });
+
+    const generate = () => generateIconFont({ ...config, codepointsFile: mapping });
+    await assert.rejects(generate(), /File changed or conflicting destination.*mapping\.json/);
+    const gallery = join(config.outputDir, '.re-svg/re-svg-icons/gallery.json');
+    await assert.rejects(fs.access(gallery), { code: 'ENOENT' });
+    assert.equal(await read(mapping, 'utf8'), original);
+
+    await generate();
+    assert.equal(JSON.parse(await read(gallery, 'utf8')).codepoints.base, 61697);
+    assert.equal(await read(mapping, 'utf8'), original);
+});
+
 for (const phase of ['read', 'publication', 'parent resolution']) {
     test('a temporary mapping redirect cannot change the locked destination during ' + phase, async t => {
         const { root, config } = await project(t);
