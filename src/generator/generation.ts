@@ -46,8 +46,8 @@ export async function generateProject(config: IIconFontConfig, project?: IProjec
             throw new Error(`Cannot create output directory: ${outputDir}`);
         });
         try {
-            await withGenerationLocks(resolved, verifyProject, async verify => {
-                const changes = await planGeneration(resolved);
+            await withGenerationLocks(resolved, verifyProject, async (verify, mappingPath) => {
+                const changes = await planGeneration(resolved, mappingPath);
                 await checkProject();
                 if (project?.starter !== undefined) {
                     changes.push({ path: project.path, after: project.starter });
@@ -68,7 +68,10 @@ async function mappingTarget(path: string) {
     return await statIfPresent(path) ? realpath(path) : join(await realpath(dirname(path)), basename(path));
 }
 
-export async function withGenerationLocks<T>(config: ResolvedGenerationConfig, verifyProject: VerifyLock, operation: (verify: VerifyLock) => Promise<T>) {
+export async function withGenerationLocks<T>(
+    config: ResolvedGenerationConfig, verifyProject: VerifyLock,
+    operation: (verify: VerifyLock, mappingPath: string) => Promise<T>
+) {
     const { inventoryPath, codepointsFile } = fontPaths(config);
     return withFileLock(inventoryPath, 'Generated assets', async verifyInventory => {
         await mkdir(dirname(codepointsFile), { recursive: true });
@@ -81,14 +84,15 @@ export async function withGenerationLocks<T>(config: ResolvedGenerationConfig, v
                 await verifyMapping();
                 await verifyInventory();
                 await verifyProject();
-            });
+            }, target);
         });
     });
 }
 
-export async function planGeneration(config: ResolvedGenerationConfig, existingIds?: string[]): Promise<IFileChange[]> {
+// Read and publish through the locked path even if the configured alias briefly points elsewhere.
+export async function planGeneration(config: ResolvedGenerationConfig, codepointsFile: string, existingIds?: string[]): Promise<IFileChange[]> {
     const { name, outputDir, fontTypes, assetTypes, reactComponent, reactComponentName } = config;
-    const { inventoryPath, codepointsFile, galleryPath } = fontPaths(config);
+    const { inventoryPath, galleryPath } = fontPaths(config);
     const inventoryBytes = await readFileIfPresent(inventoryPath);
     const mappingBytes = await readFileIfPresent(codepointsFile);
     const galleryBytes = await readFileIfPresent(galleryPath);

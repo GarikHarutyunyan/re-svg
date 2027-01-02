@@ -24,6 +24,68 @@ async function project(t: TestContext) {
     return { root, config: { inputDir, outputDir: join(root, 'out') } };
 }
 
+for (const phase of ['read', 'publication']) {
+    test('a temporary mapping redirect cannot change the locked destination during ' + phase, async t => {
+        const { root, config } = await project(t);
+        const original = join(root, 'original');
+        const other = join(root, 'other');
+        const alias = join(root, 'alias');
+        const mapping = (directory: string) => join(directory, 'mapping.json');
+        for (const directory of [original, other]) {
+            await fs.mkdir(directory);
+            await fs.writeFile(mapping(directory), '{}');
+        }
+        await fs.mkdir(mapping(other) + '.lock');
+        const redirect = async (directory: string) => {
+            await fs.unlink(alias);
+            await fs.symlink(directory, alias, 'junction');
+        };
+        await fs.symlink(original, alias, 'junction');
+        const locked = await fs.realpath(mapping(original));
+        const realpath = fs.realpath;
+        let resolutions = 0;
+        t.mock.method(fs, 'realpath', async (file: string) => {
+            if (file !== mapping(alias)) {
+                return realpath(file);
+            }
+            resolutions++;
+            if (phase === 'publication' && resolutions === 2) {
+                await redirect(other);
+                const redirected = await realpath(file);
+                await redirect(original);
+                return redirected;
+            }
+            const target = await realpath(file);
+            if (phase === 'read' && resolutions === 1) {
+                await redirect(other);
+            }
+            return target;
+        });
+        const read = fs.readFile;
+        let firstRead = '';
+        t.mock.method(fs, 'readFile', async (file: string, options: BufferEncoding) => {
+            const bytes = await read(file, options);
+            if (!firstRead && (file === locked || file === mapping(alias))) {
+                firstRead = file;
+                if (phase === 'read') {
+                    await redirect(original);
+                }
+            }
+            return bytes;
+        });
+
+        const save = generateIconFont({ ...config, codepointsFile: mapping(alias), assetTypes: [] });
+        if (phase === 'publication') {
+            await assert.rejects(save, /mapping target changed/);
+        } else {
+            await save;
+            assert.match(await read(locked, 'utf8'), /"base"/);
+        }
+        assert.equal(firstRead, locked);
+        assert.equal(await read(mapping(other), 'utf8'), '{}');
+    });
+}
+
 test('independent projects share the mapping lock through a file symlink and reject redirection', async t => {
     const first = await project(t);
     const second = await project(t);

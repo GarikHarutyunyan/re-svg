@@ -18,7 +18,7 @@ export async function importUploads<T>(
     rows: IUploadReview[];
     result?: T;
 }> {
-    return withGenerationLocks(config, verifyProject, async verify => {
+    return withGenerationLocks(config, verifyProject, async (verify, mappingPath) => {
         const existing = await svgIds(config.inputDir);
         const rows = validateUploads(config, uploads, existing);
 
@@ -53,7 +53,7 @@ export async function importUploads<T>(
                 await writeFile(join(inputDir, basename(source.path)), source.after, { flag: 'wx' });
             }
 
-            const changes = await planGeneration({ ...config, inputDir }, existing);
+            const changes = await planGeneration({ ...config, inputDir }, mappingPath, existing);
             if (!(await isCurrent())) {
                 return undefined;
             }
