@@ -16,7 +16,8 @@ import { generateIconFont } from '../src/index';
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
 
 async function project(t: TestContext) {
-    const root = await fs.mkdtemp(join(tmpdir(), 're-svg-write-'));
+    // Match the canonical mapping path even when Windows abbreviates the temp directory.
+    const root = await fs.mkdtemp(join(await fs.realpath(tmpdir()), 're-svg-write-'));
     t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5 }));
     const inputDir = join(root, 'icons');
     await fs.mkdir(inputDir);
