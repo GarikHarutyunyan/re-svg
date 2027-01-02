@@ -2,12 +2,12 @@
 import { program } from 'commander';
 
 import { promises as fs } from 'fs';
-import { relative } from 'path';
+import { relative, resolve } from 'path';
 
 import { createInterface } from 'readline/promises';
 
 import { version } from '../package.json';
-import { generateIconFont } from './index';
+import { generateProject } from './generator/generation';
 import { generationDefaults } from './config/generation-config';
 import { configFilename, readProjectConfig } from './config/project-config';
 
@@ -31,7 +31,8 @@ async function main() {
             program.error(`Unknown command '${program.args[0]}'`);
         }
 
-        const saved = await readProjectConfig(options.config);
+        let contents: string | undefined;
+        const saved = await readProjectConfig(options.config, text => { contents = text; });
         let inputDir = options.input ?? saved?.inputDir;
         const isFirstRun = saved === undefined && !(options.input && options.output);
 
@@ -60,18 +61,7 @@ async function main() {
         const outputDir = options.output ?? configuredOutput;
         const name = options.name ?? configuredName;
 
-        if (saved?.reactComponent && options.reactComponent === undefined &&
-            (relative(outputDir, configuredOutput) !== '' || name !== configuredName)) {
-            const exists = await fs.stat(saved.reactComponent).catch((error: NodeJS.ErrnoException) => {
-                if (error.code !== 'ENOENT') {
-                    throw error;
-                }
-            });
-
-            if (!exists) {
-                throw new Error('A temporary output or font name would create the configured component with different asset imports. Run without the override to create it first, or pass --react-component with a separate path.');
-            }
-        }
+        const hasTemporaryOutput = relative(outputDir, configuredOutput) !== '' || name !== configuredName;
 
         const config = {
             inputDir, outputDir, name,
@@ -82,27 +72,24 @@ async function main() {
             reactComponent: options.reactComponent ?? saved?.reactComponent,
             reactComponentName: options.reactComponentName ?? saved?.reactComponentName
         };
-        await generateIconFont(config);
-        console.log(`Generated ${name} into ${outputDir}.`);
-
+        let starter: string | undefined;
         if (isFirstRun && process.stdin.isTTY && process.stdout.isTTY) {
-            try {
-                const { reactComponent, reactComponentName, ...settings } = config;
-                const starter = {
-                    ...settings,
-                    react: reactComponent === undefined ? undefined : {
-                        componentPath: reactComponent,
-                        componentName: reactComponentName
-                    }
-                };
-                await fs.writeFile(configFilename, JSON.stringify(starter, null, 2) + '\n', { flag: 'wx' });
-                console.log(`Saved ./${configFilename}`);
-            }
-            catch (error) {
-                if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
-                    throw error;
+            const { reactComponent, reactComponentName, ...settings } = config;
+            starter = JSON.stringify({
+                ...settings,
+                react: reactComponent === undefined ? undefined : {
+                    componentPath: reactComponent,
+                    componentName: reactComponentName
                 }
-            }
+            }, null, 2) + '\n';
+        }
+        await generateProject(config, {
+            path: resolve(options.config ?? configFilename), contents, starter,
+            requiredWrapper: hasTemporaryOutput && options.reactComponent === undefined ? saved?.reactComponent : undefined
+        });
+        console.log(`Generated ${name} into ${outputDir}.`);
+        if (starter !== undefined) {
+            console.log(`Saved ./${configFilename}`);
         }
     });
     program.command('dev')

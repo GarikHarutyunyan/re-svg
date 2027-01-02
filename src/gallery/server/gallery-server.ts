@@ -2,10 +2,11 @@ import { once } from 'node:events';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { digest } from '../../generator/generated-assets';
 import { replaceFile } from '../../filesystem/atomic-file';
+import { withProjectWrite, WriteConflict, type VerifyLock } from '../../filesystem/project-write';
 import { resolveReactPaths } from '../../react/react-files';
 import { buildGallery, type GalleryConfig } from './gallery-build';
 import { importUploads } from './gallery-import';
@@ -87,21 +88,32 @@ export async function startGallery(configPath?: string): Promise<string> {
     let current = await buildGallery(config);
     let pending = Promise.resolve();
 
-    function enqueue<T>(action: () => Promise<T>): Promise<T> {
-        const work = pending.then(action);
+    async function enqueueWrite(response: ServerResponse, action: (verify: VerifyLock) => Promise<{ status: number; body: unknown }>) {
+        const work = pending.then(() => { return withProjectWrite(dirname(filename), action); });
         pending = work.then(() => { return undefined; }, () => { return undefined; });
-        return work;
+        // A client can start another write as soon as it receives this response.
+        const { status, body } = await work;
+        json(response, status, body);
     }
 
-    async function saveConfig(response: ServerResponse, contents: string, version: string) {
-        const target = await realpath(filename);
-        const changed = async () => { return digest(await readFile(target)) !== version || await realpath(filename) !== target; };
-
-        const conflict = () => { json(response, 409, { error: 'The config changed on disk. Reload Config to load the current file.' }); };
-
-        if (await changed()) {
-            return conflict();
+    async function saveConfig(contents: string, version: string, verify: VerifyLock) {
+        const conflict = new WriteConflict('The config changed on disk. Reload Config to load the current file.');
+        async function currentTarget() {
+            try {
+                const path = await realpath(filename);
+                if (digest(await readFile(path)) !== version) {
+                    throw conflict;
+                }
+                return path;
+            } catch (error) {
+                const code = (error as NodeJS.ErrnoException).code;
+                if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR') {
+                    throw conflict;
+                }
+                throw error;
+            }
         }
+        const target = await currentTarget();
 
         let next, build, warning;
 
@@ -119,23 +131,24 @@ export async function startGallery(configPath?: string): Promise<string> {
                 warning = [warning, message].filter(Boolean).join(' ');
             }
         } catch (error) {
-            return json(response, 400, { error: error instanceof Error ? error.message : String(error) });
+            return { status: 400, body: { error: error instanceof Error ? error.message : String(error) } };
         }
 
-        if (await changed()) {
-            return conflict();
-        }
-
-        await replaceFile(target, contents);
+        await replaceFile(target, contents, async () => {
+            if (await currentTarget() !== target) {
+                throw conflict;
+            }
+            await verify();
+        });
         activeVersion = digest(contents);
         config = next;
         current = build;
-        json(response, 200, { path: filename, contents, version: digest(contents), warning });
+        return { status: 200, body: { path: filename, contents, version: activeVersion, warning } };
     }
 
     const server = createServer((request, response) => {
         handle(request, response).catch(error => {
-            json(response, 500, { error: error instanceof Error ? error.message : String(error) });
+            json(response, error instanceof WriteConflict ? 409 : 500, { error: error instanceof Error ? error.message : String(error) });
         });
     });
 
@@ -203,7 +216,7 @@ export async function startGallery(configPath?: string): Promise<string> {
                 return json(response, 400, { error: 'Send the config contents and version in a request under 256 KB.' });
             }
 
-            return enqueue(() => { return saveConfig(response, contents, version); });
+            return enqueueWrite(response, verify => { return saveConfig(contents, version, verify); });
         }
 
         if (!validUploads(payload)) {
@@ -217,28 +230,28 @@ export async function startGallery(configPath?: string): Promise<string> {
             return json(response, 200, { rows, version, warning: await getMappingWarning(selected) });
         }
 
-        return enqueue(async () => {
+        return enqueueWrite(response, async verify => {
             const isCurrent = async () => {
                 return headers['if-match'] === activeVersion &&
                     await readFile(filename).then(bytes => { return digest(bytes) === activeVersion; }, () => { return false; });
             };
-            const conflict = () => {
-                json(response, 409, { error: 'Configuration changed. Reload Config, check the folders and review the upload again.' });
+            const conflict = {
+                status: 409, body: { error: 'Configuration changed. Reload Config, check the folders and review the upload again.' }
             };
 
             if (!(await isCurrent())) {
-                return conflict();
+                return conflict;
             }
 
-            const imported = await importUploads(config, payload, () => { return buildGallery(config); }, isCurrent);
+            const imported = await importUploads(config, payload, () => { return buildGallery(config); }, isCurrent, verify);
 
             if (!imported) {
-                return conflict();
+                return conflict;
             }
 
             const { rows, result } = imported;
             current = result ?? current;
-            json(response, result ? 200 : 409, { rows, imported: Boolean(result) });
+            return { status: result ? 200 : 409, body: { rows, imported: Boolean(result) } };
         });
     }
 

@@ -7,14 +7,18 @@ import { publishFiles } from '../../filesystem/publish-files';
 import { svgIds, validateUploads, type IUpload, type IUploadReview } from './upload-review';
 
 import type { ResolvedGenerationConfig } from '../../config/generation-config';
+import type { VerifyLock } from '../../filesystem/project-write';
 
 export type { IUpload, IUploadReview } from './upload-review';
 
-export async function importUploads<T>(config: ResolvedGenerationConfig, uploads: IUpload[], refresh: () => Promise<T>, isCurrent: () => Promise<boolean>): Promise<undefined | {
+export async function importUploads<T>(
+    config: ResolvedGenerationConfig, uploads: IUpload[], refresh: () => Promise<T>,
+    isCurrent: () => Promise<boolean>, verifyProject: VerifyLock
+): Promise<undefined | {
     rows: IUploadReview[];
     result?: T;
 }> {
-    return withGenerationLocks(config, async () => {
+    return withGenerationLocks(config, verifyProject, async (verify, mappingPath) => {
         const existing = await svgIds(config.inputDir);
         const rows = validateUploads(config, uploads, existing);
 
@@ -49,12 +53,12 @@ export async function importUploads<T>(config: ResolvedGenerationConfig, uploads
                 await writeFile(join(inputDir, basename(source.path)), source.after, { flag: 'wx' });
             }
 
-            const changes = await planGeneration({ ...config, inputDir }, existing);
+            const changes = await planGeneration({ ...config, inputDir }, mappingPath, existing);
             if (!(await isCurrent())) {
                 return undefined;
             }
 
-            return { rows, result: await publishFiles([...sources, ...changes], refresh) };
+            return { rows, result: await publishFiles([...sources, ...changes], refresh, verify) };
         } finally {
             await rm(temp, { recursive: true, force: true });
         }

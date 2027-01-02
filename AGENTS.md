@@ -31,6 +31,7 @@ Read only the relevant release plan section, ticket dependencies, [applicable ch
 
 ## During review
 
+- Apply [File Safety Review](.agents/skills/file-safety-review/SKILL.md) before completing or reviewing changes to project writes, locks or recovery.
 - Review necessity and scope alongside correctness.
 - Identify code that can be removed, simplified or replaced with existing functionality.
 - Report unnecessary complexity as a review finding even when the implementation works correctly.

@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
-import { assignCodepoints, parseCodepoints, withCodepointLock } from '../src/generator/codepoints.js';
+import { assignCodepoints, parseCodepoints } from '../src/generator/codepoints.js';
+import { withFileLock } from '../src/filesystem/project-write.js';
 import { readFileIfPresent } from '../src/generator/generated-assets.js';
 import { warningForMissingMapping } from '../src/generator/font-state.js';
 import { generateIconFont } from '../src/index.js';
@@ -47,11 +48,11 @@ test('reads mappings and validates duplicate or invalid codepoints', async t => 
 test('locks a mapping during generation and releases it even when the operation fails', async t => {
   const path = join(await temporaryDirectory(t), 'nested', 'codepoints.json');
   const error = new Error('generation failed');
-  await assert.rejects(withCodepointLock(path, async () => {
-    await assert.rejects(withCodepointLock(path, async () => { return undefined; }), /mapping is locked/);
+  await assert.rejects(withFileLock(path, 'Codepoint mapping', async () => {
+    await assert.rejects(withFileLock(path, 'Codepoint mapping', async () => { return undefined; }), /mapping is locked/);
     throw error;
   }), error);
-  assert.equal(await withCodepointLock(path, async () => { return 'recovered'; }), 'recovered');
+  assert.equal(await withFileLock(path, 'Codepoint mapping', async () => { return 'recovered'; }), 'recovered');
 });
 
 test('keeps codepoints stable across edits, removals, renames, and restoration', async t => {
