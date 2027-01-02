@@ -38,6 +38,7 @@ async function apply(path: string, before?: Buffer, after?: Buffer, verify?: Ver
 // Validate the whole batch first. Reverse only the changes this operation completed.
 export async function publishFiles<T>(changes: IFileChange[], finish: () => Promise<T>, verify?: VerifyLock): Promise<T> {
     const paths = new Set<string>();
+    const mappings = new Map<string, Buffer>();
     const writes: Array<{ path: string; before?: Buffer; after?: Buffer }> = [];
 
     for (const change of changes) {
@@ -57,6 +58,11 @@ export async function publishFiles<T>(changes: IFileChange[], finish: () => Prom
         paths.add(key);
         const after = typeof change.after === 'string' ? Buffer.from(change.after) : change.after;
 
+        // Assets depend on the mapping even when it needs no write.
+        if (change.isLockedMapping && after) {
+            mappings.set(path, after);
+        }
+
         if (after && before?.equals(after)) {
             continue;
         }
@@ -73,6 +79,11 @@ export async function publishFiles<T>(changes: IFileChange[], finish: () => Prom
         }
 
         const result = await finish();
+        for (const [path, expected] of mappings) {
+            if (!(await readFileIfPresent(path))?.equals(expected)) {
+                throw new WriteConflict('Codepoint mapping changed during publication: ' + path);
+            }
+        }
         await verify?.();
         return result;
     } catch (error) {

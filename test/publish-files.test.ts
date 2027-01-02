@@ -47,6 +47,32 @@ test('a late destination conflict prevents earlier writes and duplicates are rej
     await assert.rejects(fs.stat(path), { code: 'ENOENT' });
 });
 
+test('a late mapping edit rolls back assets even when the mapping needed no write', async t => {
+    const { files, snapshot } = await fixture(t);
+    const before = await snapshot();
+    const external = Buffer.from('{"check":61698}');
+    await assert.rejects(publishFiles([
+        { path: files[0], isLockedMapping: true, before: before[0], after: before[0] },
+        { path: files[2], before: before[2], after: 'updated font' }
+    ], async () => {
+        assert.equal(await fs.readFile(files[2], 'utf8'), 'updated font');
+        await fs.writeFile(files[0], external);
+    }), /Codepoint mapping changed during publication/);
+    assert.deepEqual(await snapshot(), [external, ...before.slice(1)]);
+});
+
+test('a late mapping edit during gallery refresh survives import rollback', async t => {
+    const { config, files, snapshot, upload } = await fixture(t);
+    const before = await snapshot();
+    const external = Buffer.from('{"check":61698}');
+    await assert.rejects(upload([{ original: 'extra.svg', name: 'extra', svg }], async () => {
+        assert.notDeepEqual(await fs.readFile(files[0]), before[0]);
+        await fs.writeFile(files[0], external);
+    }), /Codepoint mapping changed during publication/);
+    assert.deepEqual(await snapshot(), [external, ...before.slice(1)]);
+    await assert.rejects(fs.access(join(config.inputDir, 'extra.svg')), { code: 'ENOENT' });
+});
+
 test('gallery refresh failure restores every file, releases locks and permits retry', async t => {
     const { config, snapshot, upload } = await fixture(t);
     await fs.writeFile(config.reactComponent!, 'edited wrapper');
