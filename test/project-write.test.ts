@@ -214,7 +214,7 @@ test('same-size edits with unchanged timestamps cannot be published', async t =>
 for (const edited of ['destination', 'staged file']) {
     test('rollback stops on monitor failure and preserves the edited ' + edited, async t => {
         const { root } = await project(t);
-        const path = join(root, 'target.css');
+        const path = join(await fs.realpath(root), 'target.css');
         const before = Buffer.from('original');
         await fs.writeFile(path, before);
         let staged = '';

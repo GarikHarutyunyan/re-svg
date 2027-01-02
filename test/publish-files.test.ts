@@ -109,6 +109,8 @@ for (const failure of ['startup', 'runtime', 'transient']) {
     test('rollback requires a working monitor for each replacement (' + failure + ')', async t => {
         const { files, snapshot } = await fixture(t);
         const before = await snapshot();
+        // Publication resolves existing destinations, including Windows temporary directory aliases.
+        const [mappingPath, cssPath] = await Promise.all([fs.realpath(files[0]), fs.realpath(files[2])]);
         const watch = nodeFs.watch;
         const retained: string[] = [];
         let attempts = 0;
@@ -130,13 +132,13 @@ for (const failure of ['startup', 'runtime', 'transient']) {
         await assert.rejects(publishFiles(changes, async () => assert.fail('unexpected commit')), error => {
             assert.ok(error instanceof Error);
             assert.match(error.message, /Monitor unavailable/);
-            assert.ok(error.message.includes(files[2]));
+            assert.ok(error.message.includes(cssPath));
             for (const path of retained) {
                 assert.ok(error.message.includes(path));
             }
             if (failure !== 'transient') {
                 assert.match(error.message, /could not be restored/);
-                assert.ok(error.message.includes(files[0]));
+                assert.ok(error.message.includes(mappingPath));
             }
             return true;
         });
